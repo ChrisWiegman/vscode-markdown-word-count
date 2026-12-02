@@ -234,7 +234,7 @@ suite("Extension", () => {
 		test("status bar shows only words between configured boundary tags", async () => {
 			const doc = await vscode.workspace.openTextDocument({
 				content:
-          "---\nbegin-word-count: <!-- START-COUNT -->\nend-word-count: <!-- END-COUNT -->\n---\nIgnored intro words\n<!-- START-COUNT -->\nCount these words\n<!-- END-COUNT -->\nIgnored outro words",
+					"---\nbegin-word-count: <!-- START-COUNT -->\nend-word-count: <!-- END-COUNT -->\n---\nIgnored intro words\n<!-- START-COUNT -->\nCount these words\n<!-- END-COUNT -->\nIgnored outro words",
 				language: "markdown",
 			});
 			await vscode.window.showTextDocument(doc);

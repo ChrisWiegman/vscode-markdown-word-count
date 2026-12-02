@@ -1,0 +1,3 @@
+kind: Security Fixes
+body: Update project dependencies, resolving minimatch and glob advisories, and remove obsolete npm overrides.
+time: 2026-12-01T18:11:23.181446-06:00
