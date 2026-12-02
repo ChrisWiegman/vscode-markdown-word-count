@@ -24,6 +24,18 @@ When you select text, the status bar shows both the full document word count and
 
 The selection count updates as you adjust the selection and disappears when the selection is cleared. Multiple non-contiguous selections (multi-cursor) are counted together. The hover tooltip also gains a `Selection: N words, N chars` line when text is selected.
 
+### Markdown Editor and Custom Editor Support
+
+The word count also works when a Markdown file is open in a custom editor rather than the standard text editor, including:
+
+- VS Code's built-in **Markdown Editor** (Reopen Editor With… → Markdown Editor), which also counts `.txt` files opened in it.
+- VS Code's built-in **Markdown Preview** editor.
+- Third-party Markdown editors that open files with a Markdown extension (`.md`, `.markdown`, etc.).
+
+Counts update live as you type in editors that are backed by a VS Code text document, which includes the built-in Markdown Editor. Editors that keep their own copy of the file update when the file is saved to disk.
+
+Custom editors render inside a webview and don't share their selection with other extensions, so the selection word count is only available in the standard text editor.
+
 ### Word Count Targets
 
 You can set a minimum and/or maximum word count target. When a limit is configured, the status bar text changes color to indicate whether you are within your target:
@@ -108,7 +120,7 @@ Note: selection word counts are not affected by `begin-word-count` or `end-word-
 
 ## Requirements
 
-VS Code 1.115.0 or newer.
+VS Code 1.146.0 or newer.
 
 ## Extension Settings
 
@@ -124,7 +136,7 @@ Color settings accept hex color values (e.g. `#f44747`). Setting a limit to `0` 
 
 ## Known Issues
 
-None.
+- Selection word counts are not available in custom editors such as the built-in Markdown Editor, because those editors do not expose their selection to other extensions.
 
 ## Release Notes
 
