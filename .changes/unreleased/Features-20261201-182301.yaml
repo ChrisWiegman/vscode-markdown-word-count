@@ -1,3 +1,0 @@
-kind: Features
-body: Show word counts when a Markdown file is open in a custom editor, including VS Code's built-in Markdown Editor and Markdown Preview, with live updates as you type (#8).
-time: 2026-12-01T18:23:01.979746-06:00

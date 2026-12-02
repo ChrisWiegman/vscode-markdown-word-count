@@ -1,3 +1,0 @@
-kind: Chores
-body: Upgrade the TypeScript compiler to 7.x, remove the unused ts-node dependency, and exclude the ESLint config from the packaged extension.
-time: 2026-12-01T18:15:30.936374-06:00
