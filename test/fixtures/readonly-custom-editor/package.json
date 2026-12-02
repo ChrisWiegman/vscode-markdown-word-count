@@ -1,0 +1,27 @@
+{
+  "name": "markdown-word-count-readonly-editor-fixture",
+  "displayName": "Markdown Word Count Test Fixture: Read-only Custom Editor",
+  "description": "Test-only extension that contributes a custom editor which does not open a TextDocument.",
+  "version": "0.0.0",
+  "publisher": "chriswiegman",
+  "private": true,
+  "engines": {
+    "vscode": "^1.146.0"
+  },
+  "activationEvents": [],
+  "main": "./extension.js",
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "markdownWordCountTest.readonlyEditor",
+        "displayName": "Markdown Word Count Test Read-only Editor",
+        "priority": "option",
+        "selector": [
+          {
+            "filenamePattern": "*.md"
+          }
+        ]
+      }
+    ]
+  }
+}

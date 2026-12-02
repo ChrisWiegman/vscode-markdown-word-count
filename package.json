@@ -29,7 +29,9 @@
     "stats"
   ],
   "activationEvents": [
-    "onLanguage:markdown"
+    "onLanguage:markdown",
+    "onCustomEditor:vscode.markdown.editor",
+    "onCustomEditor:vscode.markdown.preview.editor"
   ],
   "main": "./out/src/extension.js",
   "icon": "assets/icon.png",

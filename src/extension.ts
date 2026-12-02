@@ -6,7 +6,25 @@ interface WordCountLimits {
 	maxWords: number;
 }
 
+interface ActiveMarkdown {
+	document: vscode.TextDocument;
+	// Only set when the document is open in a regular text editor. Custom
+	// editors (such as VS Code's built-in Markdown Editor) render inside a
+	// webview and do not expose their selection to other extensions.
+	editor?: vscode.TextEditor;
+}
+
 const HEX_COLOR_RE = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+// Custom editors that always present their document as Markdown, even when the
+// underlying file has a different language (the built-in Markdown Editor can
+// also open .txt files, for example).
+const MARKDOWN_CUSTOM_EDITOR_VIEW_TYPES = new Set([
+	"vscode.markdown.editor",
+	"vscode.markdown.preview.editor",
+]);
+
+const MARKDOWN_FILE_EXTENSION_RE = /\.(md|mkd|mkdn|mdwn|mdown|markdown|markdn|mdtxt|mdtext)$/i;
 
 function validHexColor(value: string, fallback: string): string {
 	return HEX_COLOR_RE.test(value) ? value : fallback;
@@ -44,6 +62,22 @@ function getSelectedText(editor: vscode.TextEditor): string {
 		.join("\n");
 }
 
+function findOpenDocument(uri: vscode.Uri): vscode.TextDocument | undefined {
+	const target = uri.toString();
+
+	return vscode.workspace.textDocuments.find((document) => document.uri.toString() === target);
+}
+
+function isCountableCustomEditorDocument(document: vscode.TextDocument, viewType: string): boolean {
+	return document.languageId === "markdown" || MARKDOWN_CUSTOM_EDITOR_VIEW_TYPES.has(viewType);
+}
+
+function getActiveCustomEditorInput(): vscode.TabInputCustom | undefined {
+	const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+
+	return input instanceof vscode.TabInputCustom ? input : undefined;
+}
+
 function buildDetails(parsed: ParsedMarkdown, selectedParsed?: ParsedMarkdown): string[] {
 	const lines: string[] = [];
 
@@ -79,17 +113,76 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
 
 	context.subscriptions.push(statusBarItem);
 
-	function updateStatusBar(editor: vscode.TextEditor | undefined): void {
-		if (!editor || editor.document.languageId !== "markdown") {
+	// URIs we have asked VS Code to load because a custom editor that does not
+	// keep a TextDocument open (e.g. a CustomEditorProvider) is showing them.
+	const pendingDocumentLoads = new Set<string>();
+
+	function loadDocumentForCustomEditor(input: vscode.TabInputCustom): void {
+		const { uri, viewType } = input;
+		const key = uri.toString();
+		const isMarkdown = MARKDOWN_CUSTOM_EDITOR_VIEW_TYPES.has(viewType) || MARKDOWN_FILE_EXTENSION_RE.test(uri.path);
+
+		if (pendingDocumentLoads.has(key) || !isMarkdown) {
+			return;
+		}
+
+		pendingDocumentLoads.add(key);
+
+		vscode.workspace.openTextDocument(uri).then(
+			() => {
+				pendingDocumentLoads.delete(key);
+				updateStatusBar();
+			},
+			() => {
+				// Leave the URI marked as pending so we do not retry a file
+				// that cannot be read as text on every event.
+			},
+		);
+	}
+
+	function resolveActiveMarkdown(): ActiveMarkdown | undefined {
+		const customInput = getActiveCustomEditorInput();
+
+		if (customInput) {
+			const document = findOpenDocument(customInput.uri);
+
+			if (!document) {
+				loadDocumentForCustomEditor(customInput);
+				return undefined;
+			}
+
+			return isCountableCustomEditorDocument(document, customInput.viewType)
+				? { document }
+				: undefined;
+		}
+
+		const editor = vscode.window.activeTextEditor;
+
+		if (editor && editor.document.languageId === "markdown") {
+			return { document: editor.document, editor };
+		}
+
+		return undefined;
+	}
+
+	function parseActiveMarkdown(active: ActiveMarkdown): { parsed: ParsedMarkdown; selectedParsed?: ParsedMarkdown } {
+		const parsed = parseMarkdown(active.document.getText());
+		const selectedText = active.editor ? getSelectedText(active.editor) : "";
+		const selectedParsed = selectedText ? parseMarkdown(selectedText, false) : undefined;
+
+		return { parsed, selectedParsed };
+	}
+
+	function updateStatusBar(): void {
+		const active = resolveActiveMarkdown();
+
+		if (!active) {
 			statusBarItem.hide();
 			return;
 		}
 
-		const text = editor.document.getText();
-		const parsed = parseMarkdown(text);
+		const { parsed, selectedParsed } = parseActiveMarkdown(active);
 		const wordCount = parsed.contentWords;
-		const selectedText = getSelectedText(editor);
-		const selectedParsed = selectedText ? parseMarkdown(selectedText, false) : undefined;
 
 		const { minWords, maxWords } = getWordCountLimits(parsed);
 		const config = vscode.workspace.getConfiguration("markdownWordCount");
@@ -135,32 +228,31 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
 	// Register command to show a detail panel in an information message
 	context.subscriptions.push(
 		vscode.commands.registerCommand("markdownWordCount.showDetails", () => {
-			const editor = vscode.window.activeTextEditor;
+			const active = resolveActiveMarkdown();
 
-			if (!editor || editor.document.languageId !== "markdown") {
+			if (!active) {
 				return;
 			}
 
-			const text = editor.document.getText();
-			const parsed = parseMarkdown(text);
-			const selectedText = getSelectedText(editor);
-			const selectedParsed = selectedText ? parseMarkdown(selectedText, false) : undefined;
+			const { parsed, selectedParsed } = parseActiveMarkdown(active);
 
 			vscode.window.showInformationMessage(buildDetails(parsed, selectedParsed).join("\n"));
 		}),
 	);
 
 	context.subscriptions.push(
-		vscode.window.onDidChangeActiveTextEditor(updateStatusBar),
+		vscode.window.onDidChangeActiveTextEditor(() => updateStatusBar()),
+		vscode.window.tabGroups.onDidChangeTabs(() => updateStatusBar()),
+		vscode.window.tabGroups.onDidChangeTabGroups(() => updateStatusBar()),
+		// A custom editor's tab can become active before its TextDocument has
+		// been synced to the extension host, so refresh once it arrives.
+		vscode.workspace.onDidOpenTextDocument(() => updateStatusBar()),
 	);
 
 	context.subscriptions.push(
 		vscode.workspace.onDidChangeTextDocument((event) => {
-			if (
-				vscode.window.activeTextEditor &&
-        event.document === vscode.window.activeTextEditor.document
-			) {
-				updateStatusBar(vscode.window.activeTextEditor);
+			if (event.document === resolveActiveMarkdown()?.document) {
+				updateStatusBar();
 			}
 		}),
 	);
@@ -184,7 +276,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
 
 				selectionDebounceTimer = setTimeout(() => {
 					selectionDebounceTimer = undefined;
-					updateStatusBar(event.textEditor);
+					updateStatusBar();
 				}, 50);
 			}
 		}),
@@ -193,13 +285,13 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
 	context.subscriptions.push(
 		vscode.workspace.onDidChangeConfiguration((event: vscode.ConfigurationChangeEvent) => {
 			if (event.affectsConfiguration("markdownWordCount")) {
-				updateStatusBar(vscode.window.activeTextEditor);
+				updateStatusBar();
 			}
 		}),
 	);
 
 	// Initialize for currently open editor
-	updateStatusBar(vscode.window.activeTextEditor);
+	updateStatusBar();
 
 	return { statusBarItem };
 }

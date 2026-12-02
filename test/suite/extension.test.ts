@@ -1,10 +1,17 @@
 import * as assert from "assert";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
 import * as sinon from "sinon";
 import * as vscode from "vscode";
 import type { ExtensionApi } from "../../src/extension";
 
 const EXTENSION_ID = "chriswiegman.cw-markdown-word-count";
 const COMMAND_ID = "markdownWordCount.showDetails";
+const MARKDOWN_EDITOR_VIEW_TYPE = "vscode.markdown.editor";
+const MARKDOWN_PREVIEW_VIEW_TYPE = "vscode.markdown.preview.editor";
+// Contributed by test/fixtures/readonly-custom-editor.
+const READONLY_FIXTURE_VIEW_TYPE = "markdownWordCountTest.readonlyEditor";
 
 suite("Extension", () => {
 	let ext: vscode.Extension<ExtensionApi>;
@@ -264,6 +271,139 @@ suite("Extension", () => {
 			await Promise.resolve(vscode.commands.executeCommand(COMMAND_ID));
 
 			assert.strictEqual(stub.callCount, 0);
+		});
+	});
+
+	suite("with a markdown file open in a custom editor", () => {
+		let tmpDir: string;
+
+		async function writeTempFile(name: string, content: string): Promise<vscode.Uri> {
+			const uri = vscode.Uri.file(path.join(tmpDir, name));
+			await vscode.workspace.fs.writeFile(uri, Buffer.from(content, "utf8"));
+			return uri;
+		}
+
+		async function openWith(uri: vscode.Uri, viewType: string): Promise<void> {
+			await vscode.commands.executeCommand("vscode.openWith", uri, viewType);
+			await new Promise((resolve) => setTimeout(resolve, 300));
+		}
+
+		function activeCustomInput(): vscode.TabInputCustom {
+			const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+			assert.ok(input instanceof vscode.TabInputCustom, "Expected a custom editor tab to be active");
+			return input;
+		}
+
+		suiteSetup(() => {
+			tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "markdown-word-count-"));
+		});
+
+		suiteTeardown(() => {
+			fs.rmSync(tmpDir, { recursive: true, force: true });
+		});
+
+		teardown(async () => {
+			await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+			await new Promise((resolve) => setTimeout(resolve, 100));
+		});
+
+		suite("built-in Markdown Editor", () => {
+			test("status bar displays word count", async () => {
+				const uri = await writeTempFile("editor-count.md", "Hello world foo bar");
+				await openWith(uri, MARKDOWN_EDITOR_VIEW_TYPE);
+
+				assert.strictEqual(activeCustomInput().viewType, MARKDOWN_EDITOR_VIEW_TYPE);
+				assert.strictEqual(vscode.window.activeTextEditor, undefined);
+				assert.match(ext.exports.statusBarItem.text, /4 Words$/);
+			});
+
+			test("status bar updates live as the document changes", async () => {
+				const uri = await writeTempFile("editor-live.md", "Hello world foo bar");
+				await openWith(uri, MARKDOWN_EDITOR_VIEW_TYPE);
+				const doc = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString());
+				assert.ok(doc, "Expected the Markdown Editor to keep a TextDocument open");
+
+				const edit = new vscode.WorkspaceEdit();
+				edit.insert(uri, doc.positionAt(doc.getText().length), " baz qux");
+				assert.ok(await vscode.workspace.applyEdit(edit));
+				await doc.save();
+				await new Promise((resolve) => setTimeout(resolve, 150));
+
+				assert.match(ext.exports.statusBarItem.text, /6 Words$/);
+			});
+
+			test("showDetails command shows content count without a selection line", async () => {
+				const uri = await writeTempFile("editor-details.md", "---\ntitle: My Post\n---\nHello world foo bar");
+				await openWith(uri, MARKDOWN_EDITOR_VIEW_TYPE);
+				const stub = sandbox.stub(vscode.window, "showInformationMessage").resolves(undefined);
+
+				await Promise.resolve(vscode.commands.executeCommand(COMMAND_ID));
+
+				assert.strictEqual(stub.callCount, 1);
+				const message = String(stub.firstCall.args[0]);
+				assert.ok(message.includes("Content: 4 words"), `Message was: ${message}`);
+				assert.ok(message.includes("title:"), `Message was: ${message}`);
+				assert.ok(!message.includes("Selection:"), `Message was: ${message}`);
+			});
+
+			test("applies frontmatter word count limits", async () => {
+				const uri = await writeTempFile("editor-limits.md", "---\nmin-word-count: 10\n---\nHello world foo bar");
+				await openWith(uri, MARKDOWN_EDITOR_VIEW_TYPE);
+
+				assert.strictEqual(ext.exports.statusBarItem.color, "#f44747");
+			});
+
+			test("counts a .txt file opened in the Markdown Editor", async () => {
+				const uri = await writeTempFile("editor-notes.txt", "One two three");
+				await openWith(uri, MARKDOWN_EDITOR_VIEW_TYPE);
+
+				assert.strictEqual(activeCustomInput().viewType, MARKDOWN_EDITOR_VIEW_TYPE);
+				assert.match(ext.exports.statusBarItem.text, /3 Words$/);
+			});
+
+			test("stops counting when switching to a non-markdown text editor", async () => {
+				const uri = await writeTempFile("editor-switch.md", "Hello world foo bar");
+				await openWith(uri, MARKDOWN_EDITOR_VIEW_TYPE);
+				const plain = await vscode.workspace.openTextDocument({ content: "Hello world", language: "plaintext" });
+				await vscode.window.showTextDocument(plain);
+				await new Promise((resolve) => setTimeout(resolve, 150));
+				const stub = sandbox.stub(vscode.window, "showInformationMessage").resolves(undefined);
+
+				await Promise.resolve(vscode.commands.executeCommand(COMMAND_ID));
+
+				assert.strictEqual(stub.callCount, 0);
+			});
+		});
+
+		suite("built-in Markdown Preview editor", () => {
+			test("status bar displays word count", async () => {
+				const uri = await writeTempFile("preview-count.md", "Hello world foo bar");
+				await openWith(uri, MARKDOWN_PREVIEW_VIEW_TYPE);
+
+				assert.strictEqual(activeCustomInput().viewType, MARKDOWN_PREVIEW_VIEW_TYPE);
+				assert.match(ext.exports.statusBarItem.text, /4 Words$/);
+			});
+		});
+
+		suite("custom editor without a TextDocument", () => {
+			test("status bar displays word count loaded from the file", async () => {
+				const uri = await writeTempFile("readonly-count.md", "Hello world foo bar");
+				await openWith(uri, READONLY_FIXTURE_VIEW_TYPE);
+
+				assert.strictEqual(activeCustomInput().viewType, READONLY_FIXTURE_VIEW_TYPE);
+				assert.match(ext.exports.statusBarItem.text, /4 Words$/);
+			});
+
+			test("status bar updates when the file changes on disk", async () => {
+				const uri = await writeTempFile("readonly-live.md", "Hello world foo bar");
+				await openWith(uri, READONLY_FIXTURE_VIEW_TYPE);
+				assert.match(ext.exports.statusBarItem.text, /4 Words$/);
+
+				await writeTempFile("readonly-live.md", "Hello world foo bar baz qux");
+				await new Promise((resolve) => setTimeout(resolve, 500));
+
+				assert.match(ext.exports.statusBarItem.text, /6 Words$/);
+			});
 		});
 	});
 
