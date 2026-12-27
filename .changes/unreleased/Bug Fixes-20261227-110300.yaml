@@ -1,0 +1,3 @@
+kind: Bug Fixes
+body: 'Stop dropping prose between unrelated `<` and `>` characters or between stray backticks in different paragraphs.'
+time: 2026-12-27T11:03:00.000000-06:00

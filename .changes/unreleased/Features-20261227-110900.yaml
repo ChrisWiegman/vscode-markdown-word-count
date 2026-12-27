@@ -1,0 +1,3 @@
+kind: Features
+body: 'Count Chinese and Japanese text by character, and split Thai, Lao, Khmer, and Burmese text into words, instead of counting only by spaces.'
+time: 2026-12-27T11:09:00.000000-06:00

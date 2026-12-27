@@ -30,28 +30,24 @@ function validHexColor(value: string, fallback: string): string {
 	return HEX_COLOR_RE.test(value) ? value : fallback;
 }
 
-function parsePositiveInteger(value: string): number {
-	const parsed = Number.parseInt(value, 10);
-
-	return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-}
-
-function getFrontmatterWordCountLimit(parsed: ParsedMarkdown, key: string): number {
+// Returns undefined when the field is missing or is not a valid limit, so the
+// configured setting applies. An explicit 0 disables the limit for the document.
+function getFrontmatterWordCountLimit(parsed: ParsedMarkdown, key: string): number | undefined {
 	const field = parsed.frontmatterFields.find((item) => item.key === key);
+	const limit = Number.parseInt(field?.value ?? "", 10);
 
-	return field ? parsePositiveInteger(field.value) : 0;
+	return limit >= 0 ? limit : undefined;
 }
 
-function getWordCountLimits(parsed: ParsedMarkdown): WordCountLimits {
-	const config = vscode.workspace.getConfiguration("markdownWordCount");
+function getWordCountLimits(parsed: ParsedMarkdown, config: vscode.WorkspaceConfiguration): WordCountLimits {
 	const configuredMinWords = config.get<number>("minWordCount", 0);
 	const configuredMaxWords = config.get<number>("maxWordCount", 0);
 	const frontmatterMinWords = getFrontmatterWordCountLimit(parsed, "min-word-count");
 	const frontmatterMaxWords = getFrontmatterWordCountLimit(parsed, "max-word-count");
 
 	return {
-		minWords: frontmatterMinWords || configuredMinWords,
-		maxWords: frontmatterMaxWords || configuredMaxWords,
+		minWords: frontmatterMinWords ?? configuredMinWords,
+		maxWords: frontmatterMaxWords ?? configuredMaxWords,
 	};
 }
 
@@ -78,13 +74,21 @@ function getActiveCustomEditorInput(): vscode.TabInputCustom | undefined {
 	return input instanceof vscode.TabInputCustom ? input : undefined;
 }
 
+function pluralize(count: number, noun: string): string {
+	return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+function formatCounts(words: number, chars: number): string {
+	return `${pluralize(words, "word")}, ${pluralize(chars, "char")}`;
+}
+
 function buildDetails(parsed: ParsedMarkdown, selectedParsed?: ParsedMarkdown): string[] {
 	const lines: string[] = [];
 
-	lines.push(`Content: ${parsed.contentWords} words, ${parsed.contentChars} chars`);
+	lines.push(`Content: ${formatCounts(parsed.contentWords, parsed.contentChars)}`);
 
 	if (selectedParsed) {
-		lines.push(`Selection: ${selectedParsed.contentWords} words, ${selectedParsed.contentChars} chars`);
+		lines.push(`Selection: ${formatCounts(selectedParsed.contentWords, selectedParsed.contentChars)}`);
 	}
 
 	if (parsed.hasFrontmatter && parsed.frontmatterFields.length > 0) {
@@ -92,11 +96,21 @@ function buildDetails(parsed: ParsedMarkdown, selectedParsed?: ParsedMarkdown): 
 		lines.push("Frontmatter:");
 
 		for (const field of parsed.frontmatterFields) {
-			lines.push(`  ${field.key}: ${field.words} words, ${field.chars} chars`);
+			lines.push(`  ${field.key}: ${formatCounts(field.words, field.chars)}`);
 		}
 	}
 
 	return lines;
+}
+
+// VS Code collapses line breaks in notifications, so the tooltip's layout would
+// run together there. Use visible separators instead.
+function buildDetailsMessage(parsed: ParsedMarkdown, selectedParsed?: ParsedMarkdown): string {
+	return buildDetails(parsed, selectedParsed)
+		.filter((line) => line !== "")
+		.map((line) => line.trim())
+		.join(" | ")
+		.replace("Frontmatter: | ", "Frontmatter: ");
 }
 
 export interface ExtensionApi {
@@ -109,6 +123,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
 		0,
 	);
 
+	statusBarItem.name = "Markdown Word Count";
 	statusBarItem.command = "markdownWordCount.showDetails";
 
 	context.subscriptions.push(statusBarItem);
@@ -135,7 +150,8 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
 			},
 			() => {
 				// Leave the URI marked as pending so we do not retry a file
-				// that cannot be read as text on every event.
+				// that cannot be read as text on every event. Closing its tab
+				// clears the mark.
 			},
 		);
 	}
@@ -184,8 +200,8 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
 		const { parsed, selectedParsed } = parseActiveMarkdown(active);
 		const wordCount = parsed.contentWords;
 
-		const { minWords, maxWords } = getWordCountLimits(parsed);
-		const config = vscode.workspace.getConfiguration("markdownWordCount");
+		const config = vscode.workspace.getConfiguration("markdownWordCount", active.document);
+		const { minWords, maxWords } = getWordCountLimits(parsed, config);
 		const colorBelowMin = validHexColor(config.get<string>("colorBelowMin", "#f44747"), "#f44747");
 		const colorAboveMax = validHexColor(config.get<string>("colorAboveMax", "#f44747"), "#f44747");
 		const colorInRange = validHexColor(config.get<string>("colorInRange", "#89d185"), "#89d185");
@@ -219,7 +235,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
 			? `${wordCount} / ${selectedParsed.contentWords}`
 			: `${wordCount}`;
 
-		statusBarItem.text = `$(book) ${arrow}${countText} Words`;
+		statusBarItem.text = `$(book) ${arrow}${countText} ${!selectedParsed && wordCount === 1 ? "Word" : "Words"}`;
 		statusBarItem.tooltip = buildDetails(parsed, selectedParsed).join("\n");
 
 		statusBarItem.show();
@@ -236,17 +252,29 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
 
 			const { parsed, selectedParsed } = parseActiveMarkdown(active);
 
-			vscode.window.showInformationMessage(buildDetails(parsed, selectedParsed).join("\n"));
+			vscode.window.showInformationMessage(buildDetailsMessage(parsed, selectedParsed));
 		}),
 	);
 
 	context.subscriptions.push(
 		vscode.window.onDidChangeActiveTextEditor(() => updateStatusBar()),
-		vscode.window.tabGroups.onDidChangeTabs(() => updateStatusBar()),
+		vscode.window.tabGroups.onDidChangeTabs((event) => {
+			for (const { input } of event.closed) {
+				if (input instanceof vscode.TabInputCustom) {
+					pendingDocumentLoads.delete(input.uri.toString());
+				}
+			}
+
+			updateStatusBar();
+		}),
 		vscode.window.tabGroups.onDidChangeTabGroups(() => updateStatusBar()),
 		// A custom editor's tab can become active before its TextDocument has
 		// been synced to the extension host, so refresh once it arrives.
 		vscode.workspace.onDidOpenTextDocument(() => updateStatusBar()),
+		// VS Code closes documents that no text editor is using after a few
+		// minutes. Refreshing reloads one that a custom editor still shows, so
+		// that changes on disk keep being picked up.
+		vscode.workspace.onDidCloseTextDocument(() => updateStatusBar()),
 	);
 
 	context.subscriptions.push(

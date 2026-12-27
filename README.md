@@ -12,7 +12,14 @@ When a Markdown file is active, the current word count appears in the status bar
  123 Words
 ```
 
-The count updates live as you type and excludes Markdown syntax — heading markers, bold/italic markers, code blocks, inline code, images, HTML tags, and list markers are all stripped before counting, so only prose words are counted.
+The count updates live as you type and excludes Markdown syntax — heading markers, bold/italic markers, code blocks, inline code, images, HTML tags and comments, table borders, horizontal rules, link URLs, and list, task, and quote markers are all stripped before counting, so only prose words are counted.
+
+Words are counted using common word processor conventions:
+
+- Standalone punctuation and symbols, such as a dash between spaces or `&`, are not counted.
+- Chinese and Japanese text counts each character as one word.
+- Korean, like English, is counted by the spaces between words.
+- Thai, Lao, Khmer, and Burmese text is split into words using a dictionary.
 
 ### Selection Word Count
 
@@ -65,7 +72,7 @@ max-word-count: 1000
 ---
 ```
 
-Frontmatter limits take priority over the workspace settings for that file. This is useful when different documents in the same workspace have different length targets.
+Frontmatter limits take priority over the workspace settings for that file, and a limit of `0` turns the configured limit off for that file. This is useful when different documents in the same workspace have different length targets.
 
 ### Hover Tooltip with Details
 
@@ -81,13 +88,13 @@ Frontmatter:
 
 ### Show Details Command
 
-Run **Markdown Word Count: Show Details** from the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) to see the same breakdown as a notification message.
+Run **Markdown Word Count: Show Details** from the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) to see the same breakdown as a notification message. The command is available while a Markdown file or a custom editor is active.
 
 ## Frontmatter Support
 
 The extension parses YAML frontmatter delimited by `---` at the start of the file. Each scalar field is counted separately, making it easy to track word counts for titles, descriptions, and other metadata fields alongside your content.
 
-Multi-line scalar values and quoted strings are handled correctly. Array and object fields are parsed as keys but their word counts will reflect the raw YAML, not nested structure.
+Multi-line scalar values and quoted strings are handled correctly. List items are counted without their `-` markers. Nested object fields are counted as raw YAML, including their keys.
 
 You can also limit the body range that contributes to the main word count by defining `begin-word-count` and/or `end-word-count` metadata tags. The values are matched exactly against the Markdown content:
 
@@ -132,7 +139,7 @@ VS Code 1.150.0 or newer.
 | `markdownWordCount.colorInRange` | string | `#89d185` | Status bar text color when the word count is within the configured range. |
 | `markdownWordCount.colorAboveMax` | string | `#f44747` | Status bar text color when the word count exceeds the maximum. |
 
-Color settings accept hex color values (e.g. `#f44747`). Setting a limit to `0` disables it; when no limits are set the status bar uses the default theme color with no arrows.
+Color settings accept hex color values (e.g. `#f44747`). All settings can be set per user, workspace, or workspace folder. Setting a limit to `0` disables it; when no limits are set the status bar uses the default theme color with no arrows.
 
 ## Known Issues
 

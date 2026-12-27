@@ -1,0 +1,3 @@
+kind: Bug Fixes
+body: 'Fix slow counting of documents with many blank lines or unclosed brackets, and use singular units for a count of one.'
+time: 2026-12-27T11:07:00.000000-06:00

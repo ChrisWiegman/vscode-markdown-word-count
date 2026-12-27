@@ -30,6 +30,34 @@ describe("countWords", () => {
 	it("handles multiple consecutive spaces", () => {
 		assert.strictEqual(countWords("one   two"), 2);
 	});
+
+	it("ignores standalone punctuation and symbols", () => {
+		assert.strictEqual(countWords("one — two - three & four ... | 🎉"), 4);
+	});
+
+	it("keeps punctuated words, numbers and accented words whole", () => {
+		assert.strictEqual(countWords("don't well-known 3.14 $5 (café) naïve"), 6);
+	});
+
+	it("counts each Chinese character as a word, ignoring punctuation", () => {
+		assert.strictEqual(countWords("你好，世界。"), 4);
+	});
+
+	it("counts each Japanese character as a word", () => {
+		assert.strictEqual(countWords("私はコーヒーが好き"), 9);
+	});
+
+	it("counts Korean words by spaces", () => {
+		assert.strictEqual(countWords("안녕하세요 세계"), 2);
+	});
+
+	it("counts mixed Chinese and English text", () => {
+		assert.strictEqual(countWords("我用iPhone 15手机"), 6);
+	});
+
+	it("counts words in Thai, which has no spaces between words", () => {
+		assert.strictEqual(countWords("สวัสดีชาวโลก"), 3);
+	});
 });
 
 describe("parseMarkdown", () => {
@@ -123,7 +151,95 @@ Outro words`;
 		});
 	});
 
+	describe("Markdown syntax edge cases", () => {
+		const cases: [name: string, markdown: string, words: number][] = [
+			["thematic breaks", "one\n\n---\n\ntwo\n\n* * *\n\nthree", 3],
+			["setext heading underlines", "Title\n===\n\nSection\n---", 2],
+			["table pipes and delimiter rows", "| a | b |\n|---|:-:|\n| c | d |\n\nafter", 5],
+			["task list checkboxes", "- [ ] do it\n- [x] done", 3],
+			["nested blockquote and list markers", "> - one two\n> > three", 3],
+			["ordered list markers using parentheses", "1) one two", 2],
+			["closing heading markers", "## Title ##", 1],
+			["tilde fences", "one\n~~~\nsome code\n~~~\ntwo", 2],
+			["longer fences containing shorter ones", "one\n````\n```\nsome code\n```\nmore\n````\ntwo", 2],
+			["fences inside list items", "- one\n\n  ```js\n  some code\n  ```\n- two", 2],
+			["fences with CRLF line endings", "one\r\n```\r\nsome code\r\n```\r\ntwo", 2],
+			["inline code using double backticks", "``some ` code`` one", 1],
+			["HTML comments containing >", "one <!-- a > b --> two", 2],
+			["images with parentheses in the URL", "one ![alt](b_(c).png) two", 2],
+			["linked images", "one [![alt](a.png)](https://example.com) two", 2],
+			["reference links and definitions", "[my site][ref]\n\n[ref]: https://example.com \"A title\"", 2],
+			["footnote markers but not footnote text", "One[^1]\n\n[^1]: Two three", 3],
+		];
+
+		for (const [name, markdown, words] of cases) {
+			it(`strips ${name}`, () => {
+				assert.strictEqual(parseMarkdown(markdown).contentWords, words);
+			});
+		}
+
+		it("keeps text between unrelated angle brackets", () => {
+			assert.strictEqual(parseMarkdown("a < b and c > d").contentWords, 5);
+		});
+
+		it("keeps text between stray backticks in different paragraphs", () => {
+			assert.strictEqual(parseMarkdown("a ` b\n\nc d ` e").contentWords, 5);
+		});
+
+		it("keeps counting text after an unclosed fence", () => {
+			assert.strictEqual(parseMarkdown("one\n```\ntwo three").contentWords, 3);
+		});
+
+		it("does not treat underscores inside words as emphasis", () => {
+			assert.strictEqual(parseMarkdown("my_snake_case").contentChars, 13);
+		});
+
+		it("strips combined and escaped emphasis markers from the character count", () => {
+			assert.strictEqual(parseMarkdown("***bold***").contentChars, 4);
+			assert.strictEqual(parseMarkdown("_a_ and \\*b\\*").contentChars, 9);
+		});
+
+		it("handles repetitive input quickly", () => {
+			for (const chunk of ["\n", "a < b ", "![ ", "[a](b ", "*a ", "_a ", "<!-- ", "# ", "> ", "- ", "| "]) {
+				const start = Date.now();
+
+				parseMarkdown(chunk.repeat(5000));
+				assert.ok(Date.now() - start < 1000, `Too slow for ${JSON.stringify(chunk)}`);
+			}
+		});
+	});
+
 	describe("frontmatter parsing", () => {
+		it("handles empty frontmatter", () => {
+			const result = parseMarkdown("---\n---\nOne two");
+			assert.strictEqual(result.hasFrontmatter, true);
+			assert.strictEqual(result.contentWords, 2);
+		});
+
+		it("does not end frontmatter at a line that only starts with ---", () => {
+			const result = parseMarkdown("---\ntitle: One\n---two\n---\nBody");
+			assert.strictEqual(result.contentWords, 1);
+		});
+
+		it("excludes block scalar indicators from values", () => {
+			for (const indicator of ["|", ">", ">-", "|2+"]) {
+				const result = parseMarkdown(`---\ntext: ${indicator}\n  one\n  two\n---\n`);
+				assert.strictEqual(result.frontmatterFields[0].value, "one two");
+			}
+		});
+
+		it("counts list items, indented or not, without their markers", () => {
+			for (const indent of ["", "  "]) {
+				const result = parseMarkdown(`---\ntags:\n${indent}- one\n${indent}- two\n---\n`);
+				assert.strictEqual(result.frontmatterFields[0].value, "one two");
+			}
+		});
+
+		it("only strips matching quotes around the whole value", () => {
+			const result = parseMarkdown("---\ntitle: The dogs'\n---\n");
+			assert.strictEqual(result.frontmatterFields[0].value, "The dogs'");
+		});
+
 		it("detects frontmatter and separates content", () => {
 			const doc = "---\ntitle: My Post\n---\nContent here";
 			const result = parseMarkdown(doc);

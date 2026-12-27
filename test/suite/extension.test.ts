@@ -162,6 +162,23 @@ suite("Extension", () => {
 			const message = String(stub.firstCall.args[0]);
 			assert.ok(message.includes("Frontmatter:"), `Message was: ${message}`);
 			assert.ok(message.includes("title:"), `Message was: ${message}`);
+			// Notifications collapse line breaks, so the message must not rely on them.
+			assert.strictEqual(message, "Content: 2 words, 11 chars | Frontmatter: title: 2 words, 7 chars");
+		});
+	});
+
+	suite("with a single word", () => {
+		teardown(async () => {
+			await vscode.commands.executeCommand("workbench.action.closeActiveEditor");
+		});
+
+		test("uses singular units", async () => {
+			const doc = await vscode.workspace.openTextDocument({ content: "a", language: "markdown" });
+			await vscode.window.showTextDocument(doc);
+			await new Promise((resolve) => setTimeout(resolve, 100));
+
+			assert.match(ext.exports.statusBarItem.text, /1 Word$/);
+			assert.strictEqual(ext.exports.statusBarItem.tooltip, "Content: 1 word, 1 char");
 		});
 	});
 
@@ -209,7 +226,22 @@ suite("Extension", () => {
 
 			// Full doc has 1 content word; selection across the whole doc (including frontmatter)
 			// should produce a higher selection count rather than re-applying frontmatter parsing.
-			assert.match(ext.exports.statusBarItem.text, /1 \/ 5 Words/);
+			// The --- delimiters are not words.
+			assert.match(ext.exports.statusBarItem.text, /1 \/ 3 Words/);
+		});
+
+		test("a frontmatter limit of 0 disables the configured limit", async () => {
+			const config = vscode.workspace.getConfiguration("markdownWordCount");
+			await config.update("minWordCount", 10, vscode.ConfigurationTarget.Global);
+			const doc = await vscode.workspace.openTextDocument({
+				content: "---\nmin-word-count: 0\n---\nHello world foo bar",
+				language: "markdown",
+			});
+			await vscode.window.showTextDocument(doc);
+			await new Promise((resolve) => setTimeout(resolve, 100));
+
+			assert.match(ext.exports.statusBarItem.text, /4 Words$/);
+			assert.strictEqual(ext.exports.statusBarItem.color, undefined);
 		});
 
 		test("frontmatter limits override workspace settings", async () => {
@@ -400,6 +432,32 @@ suite("Extension", () => {
 				assert.match(ext.exports.statusBarItem.text, /4 Words$/);
 
 				await writeTempFile("readonly-live.md", "Hello world foo bar baz qux");
+				await new Promise((resolve) => setTimeout(resolve, 500));
+
+				assert.match(ext.exports.statusBarItem.text, /6 Words$/);
+			});
+
+			test("status bar keeps updating after VS Code closes the unused document", async () => {
+				const uri = await writeTempFile("readonly-closed.md", "Hello world foo bar");
+				await openWith(uri, READONLY_FIXTURE_VIEW_TYPE);
+				let closed = false;
+				const listener = vscode.workspace.onDidCloseTextDocument((doc) => {
+					closed ||= doc.uri.toString() === uri.toString();
+				});
+
+				try {
+					// VS Code only keeps a limited number of documents that no
+					// editor is using, so opening more evicts the oldest ones.
+					for (let i = 0; i < 60; i++) {
+						await vscode.workspace.openTextDocument(await writeTempFile(`filler-${i}.txt`, "x"));
+					}
+					await new Promise((resolve) => setTimeout(resolve, 500));
+				} finally {
+					listener.dispose();
+				}
+				assert.ok(closed, "Expected VS Code to close the unused document");
+
+				await writeTempFile("readonly-closed.md", "Hello world foo bar baz qux");
 				await new Promise((resolve) => setTimeout(resolve, 500));
 
 				assert.match(ext.exports.statusBarItem.text, /6 Words$/);

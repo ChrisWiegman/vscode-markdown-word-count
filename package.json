@@ -28,7 +28,13 @@
     "wordcount",
     "stats"
   ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
   "activationEvents": [
+    "onStartupFinished",
     "onLanguage:markdown",
     "onCustomEditor:vscode.markdown.editor",
     "onCustomEditor:vscode.markdown.preview.editor"
@@ -42,22 +48,33 @@
         "title": "Markdown Word Count: Show Details"
       }
     ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "markdownWordCount.showDetails",
+          "when": "editorLangId == markdown || activeCustomEditorId"
+        }
+      ]
+    },
     "configuration": {
       "title": "Markdown Word Count",
       "properties": {
         "markdownWordCount.minWordCount": {
+          "scope": "resource",
           "type": "number",
           "default": 0,
           "minimum": 0,
           "description": "Minimum word count target. The status bar shows in the below-minimum color until this count is reached, then switches to the in-range color. Set to 0 to disable."
         },
         "markdownWordCount.maxWordCount": {
+          "scope": "resource",
           "type": "number",
           "default": 0,
           "minimum": 0,
           "description": "Maximum word count limit. The status bar shows in the in-range color until this count is exceeded, then switches to the above-maximum color. Set to 0 to disable."
         },
         "markdownWordCount.colorBelowMin": {
+          "scope": "resource",
           "type": "string",
           "format": "color-hex",
           "default": "#f44747",
@@ -66,6 +83,7 @@
           "description": "Status bar text color when the word count is below the minimum."
         },
         "markdownWordCount.colorAboveMax": {
+          "scope": "resource",
           "type": "string",
           "format": "color-hex",
           "default": "#f44747",
@@ -74,6 +92,7 @@
           "description": "Status bar text color when the word count exceeds the maximum."
         },
         "markdownWordCount.colorInRange": {
+          "scope": "resource",
           "type": "string",
           "format": "color-hex",
           "default": "#89d185",

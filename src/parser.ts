@@ -13,14 +13,55 @@ export interface ParsedMarkdown {
 	hasFrontmatter: boolean;
 }
 
-export function countWords(text: string): number {
-	const trimmed = text.trim();
+// Chinese and Japanese are written without spaces. By convention (and as in
+// Microsoft Word) each character counts as a word. The two literals are the
+// Japanese long vowel marks, which Unicode does not assign to a single script.
+const CJK_CHARACTER_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u30FC\uFF70]/gu;
 
-	if (!trimmed) {
-		return 0;
+// These scripts have multi-character words but no spaces between them, so
+// finding the words takes a dictionary, which Intl.Segmenter provides.
+const UNSPACED_SCRIPT_RE = /[\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]+/gu;
+
+let wordSegmenter: Intl.Segmenter | undefined;
+
+function countSegmentedWords(text: string): number {
+	wordSegmenter ??= new Intl.Segmenter(undefined, { granularity: "word" });
+
+	let count = 0;
+
+	for (const segment of wordSegmenter.segment(text)) {
+		if (segment.isWordLike) {
+			count++;
+		}
 	}
 
-	return trimmed.split(/\s+/).length;
+	return count;
+}
+
+export function countWords(text: string): number {
+	let count = 0;
+
+	const spacedText = text
+		.replace(CJK_CHARACTER_RE, () => {
+			count++;
+
+			return " ";
+		})
+		.replace(UNSPACED_SCRIPT_RE, (run) => {
+			count += countSegmentedWords(run);
+
+			return " ";
+		});
+
+	// Everything else is separated by spaces. Standalone punctuation and
+	// symbols, such as a spaced dash or "&", are not words.
+	for (const token of spacedText.split(/\s+/)) {
+		if (/[\p{L}\p{N}]/u.test(token)) {
+			count++;
+		}
+	}
+
+	return count;
 }
 
 function getFrontmatterFieldValue(fields: FrontmatterField[], key: string): string {
@@ -52,80 +93,147 @@ function getCountableContentText(contentText: string, frontmatterFields: Frontma
 	return countableText;
 }
 
-export function parseMarkdown(text: string, enableFrontmatter = true): ParsedMarkdown {
-	const frontmatterFields: FrontmatterField[] = [];
+// Matches the start of a fenced code block, including fences nested in
+// blockquotes and list items. A backtick fence cannot have backticks in its
+// info string (that would be inline code).
+const FENCE_OPEN_RE = /^[ \t]*(?:(?:>|[-*+][ \t]|\d{1,9}[.)][ \t])[ \t]*)*(`{3,}(?!.*`)|~{3,})/;
+const FENCE_CLOSE_RE = /^[ \t>]*(`{3,}|~{3,})[ \t]*$/;
 
-	let contentText = text;
-	let hasFrontmatter = false;
+function stripFencedCodeBlocks(text: string): string {
+	const kept: string[] = [];
 
-	if (enableFrontmatter) {
-		const frontmatterMatch = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
+	// Lines of the fence being read. They are restored if it is never closed,
+	// so the count does not collapse while a code block is still being typed.
+	let pending: string[] = [];
+	let fence = "";
 
-		if (frontmatterMatch) {
-			hasFrontmatter = true;
-			const yamlBlock = frontmatterMatch[1];
+	for (const line of text.split("\n")) {
+		if (!fence) {
+			fence = line.match(FENCE_OPEN_RE)?.[1] ?? "";
+			(fence ? pending : kept).push(line);
+			continue;
+		}
 
-			contentText = frontmatterMatch[2];
+		pending.push(line);
 
-			const lines = yamlBlock.split(/\r?\n/);
+		const closing = line.match(FENCE_CLOSE_RE)?.[1];
 
-			let currentKey: string | null = null;
-			let currentValue = "";
-
-			for (const line of lines) {
-				const keyValueMatch = line.match(/^([A-Za-z_][A-Za-z0-9_-]*)\s*:\s*(.*)$/);
-
-				if (keyValueMatch) {
-					if (currentKey !== null) {
-						const value = currentValue.trim().replace(/^["']|["']$/g, "");
-
-						frontmatterFields.push({
-							key: currentKey,
-							value,
-							words: countWords(value),
-							chars: value.length,
-						});
-					}
-
-					currentKey = keyValueMatch[1];
-					currentValue = keyValueMatch[2];
-				} else if (currentKey !== null && line.match(/^\s+/)) {
-					currentValue += " " + line.trim();
-				}
-			}
-
-			if (currentKey !== null) {
-				const value = currentValue.trim().replace(/^["']|["']$/g, "");
-
-				frontmatterFields.push({
-					key: currentKey,
-					value,
-					words: countWords(value),
-					chars: value.length,
-				});
-			}
+		if (closing && closing[0] === fence[0] && closing.length >= fence.length) {
+			pending = [];
+			fence = "";
 		}
 	}
 
-	const countableContentText = getCountableContentText(contentText, frontmatterFields);
+	return kept.concat(pending).join("\n");
+}
 
-	// Strip Markdown syntax from content for accurate word count:
-	// Remove code fences, inline code, images, links (keep link text), HTML tags
-	const stripped = countableContentText
-		.replace(/```[\s\S]*?```/g, "")       // fenced code blocks
-		.replace(/`[^`]*`/g, "")              // inline code
-		.replace(/!\[.*?\]\(.*?\)/g, "")      // images
-		.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1") // links → keep text
-		.replace(/<[^>]+>/g, "")              // HTML tags
-		.replace(/^#{1,6}\s+/gm, "")          // headings
-		.replace(/(\*\*|__)(.*?)\1/g, "$2")  // bold
-		.replace(/(\*|_)(.*?)\1/g, "$2")     // italic
-		.replace(/~~(.*?)~~/g, "$1")         // strikethrough
-		.replace(/^\s*[-*+>]\s+/gm, "")      // list markers / blockquotes
-		.replace(/^\s*\d+\.\s+/gm, "");      // ordered list markers
+const TABLE_DELIMITER_RE = /^[ \t>]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
 
-	const contentWords = countWords(stripped);
-	const contentChars = stripped.trim().length;
+function stripTableSyntax(text: string): string {
+	const lines = text.split("\n");
+	const stripPipes = (line: string) => line.replace(/(?<!\\)\|/g, " ");
 
-	return { frontmatterFields, contentText, contentWords, contentChars, hasFrontmatter };
+	for (let i = 1; i < lines.length; i++) {
+		if (!lines[i].includes("|") || !lines[i - 1].includes("|") || !TABLE_DELIMITER_RE.test(lines[i])) {
+			continue;
+		}
+
+		lines[i - 1] = stripPipes(lines[i - 1]);
+		lines[i] = "";
+
+		while (i + 1 < lines.length && lines[i + 1].includes("|")) {
+			i++;
+			lines[i] = stripPipes(lines[i]);
+		}
+	}
+
+	return lines.join("\n");
+}
+
+// Strips Markdown syntax so that only the prose is left to count. The order
+// matters: code goes first so that its contents are not read as other syntax.
+function stripMarkdown(text: string): string {
+	const withoutCode = stripFencedCodeBlocks(text.replace(/\r\n/g, "\n"))
+		// inline code, which cannot span a blank line
+		.replace(/(?<![\\`])(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\1(?!`)/g, "")
+		.replace(/<!--[\s\S]*?-->/g, "")                         // HTML comments
+		.replace(/<[A-Za-z/!?][^<>]*>/g, "");                    // HTML tags and autolinks
+
+	return stripTableSyntax(withoutCode)
+		// images, then links (keeping the link text)
+		.replace(/!\[(?:[^[\]]|\[[^[\]]*\])*\](?:\((?:[^()]|\([^()]*\))*\)|\[[^[\]]*\])/g, "")
+		.replace(/\[([^[\]]*)\](?:\((?:[^()]|\([^()]*\))*\)|\[[^[\]]*\])/g, "$1")
+		// footnote markers (keeping the note text) and link reference definitions
+		.replace(/\[\^[^[\]\s]+\]:?/g, "")
+		.replace(/^ {0,3}\[[^[\]\n]+\]:[ \t]*\S+(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*$/gm, "")
+		// thematic breaks and setext heading underlines
+		.replace(/^[ \t>]*([-*_=])(?:[ \t]*\1)*[ \t]*$/gm, "")
+		// task list checkboxes, then blockquote and list markers at any nesting
+		.replace(/^([ \t>]*(?:[-*+]|\d{1,9}[.)])[ \t]+)\[[ xX]\](?=\s|$)/gm, "$1")
+		.replace(/^[ \t]*(?:(?:>|(?:[-*+]|\d{1,9}[.)])(?=\s|$))[ \t]*)+/gm, "")
+		// headings, with optional closing markers
+		.replace(/^[ \t]*#{1,6}(?:[ \t]+(.*?))??(?:[ \t]+#+)?[ \t]*$/gm, "$1")
+		// bold, italic and strikethrough
+		.replace(/(?<!\\)(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, "$2")
+		.replace(/(?<!\\)\*(?=\S)(.+?)(?<=[^\s\\])\*/g, "$1")
+		.replace(/(?<![\p{L}\p{N}\\])_(?=\S)(.+?)(?<=[^\s\\])_(?![\p{L}\p{N}])/gu, "$1")
+		.replace(/~~(.*?)~~/g, "$1")
+		.replace(/\\([!-/:-@[-`{-~])/g, "$1");                   // backslash escapes
+}
+
+function createFrontmatterField(key: string, rawValue: string): FrontmatterField {
+	const value = rawValue.trim().replace(/^(["'])([\s\S]*)\1$/, "$2");
+
+	return { key, value, words: countWords(value), chars: value.length };
+}
+
+function parseFrontmatterFields(yamlBlock: string): FrontmatterField[] {
+	const fields: FrontmatterField[] = [];
+
+	let currentKey: string | null = null;
+	let currentValue = "";
+	let isBlockScalar = false;
+
+	for (const line of yamlBlock.split(/\r?\n/)) {
+		const keyValueMatch = line.match(/^([A-Za-z_][A-Za-z0-9_-]*)\s*:\s*(.*)$/);
+
+		if (keyValueMatch) {
+			if (currentKey !== null) {
+				fields.push(createFrontmatterField(currentKey, currentValue));
+			}
+
+			currentKey = keyValueMatch[1];
+			// "|" and ">" (with optional modifiers) introduce a multi-line
+			// value and are not part of it.
+			isBlockScalar = /^[|>][-+0-9]{0,2}\s*(?:#.*)?$/.test(keyValueMatch[2]);
+			currentValue = isBlockScalar ? "" : keyValueMatch[2];
+		} else if (currentKey !== null && /^(?:\s|-\s)/.test(line)) {
+			const text = line.trim();
+
+			currentValue += " " + (isBlockScalar ? text : text.replace(/^-\s+/, ""));
+		}
+	}
+
+	if (currentKey !== null) {
+		fields.push(createFrontmatterField(currentKey, currentValue));
+	}
+
+	return fields;
+}
+
+export function parseMarkdown(text: string, enableFrontmatter = true): ParsedMarkdown {
+	const frontmatterMatch = enableFrontmatter
+		? text.match(/^---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)??---[ \t]*(?:\r?\n([\s\S]*))?$/)
+		: null;
+	const frontmatterFields = parseFrontmatterFields(frontmatterMatch?.[1] ?? "");
+	const contentText = frontmatterMatch ? frontmatterMatch[2] ?? "" : text;
+	const stripped = stripMarkdown(getCountableContentText(contentText, frontmatterFields));
+
+	return {
+		frontmatterFields,
+		contentText,
+		contentWords: countWords(stripped),
+		contentChars: stripped.trim().length,
+		hasFrontmatter: frontmatterMatch !== null,
+	};
 }

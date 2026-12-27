@@ -1,0 +1,3 @@
+kind: Bug Fixes
+body: 'Make Show Details readable, as notifications do not display line breaks, and only offer it when a Markdown file or custom editor is active.'
+time: 2026-12-27T11:05:00.000000-06:00
