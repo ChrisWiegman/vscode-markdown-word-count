@@ -1,3 +1,0 @@
-kind: Bug Fixes
-body: 'Stop counting standalone punctuation and symbols, such as a dash between spaces, as words.'
-time: 2026-12-27T11:10:00.000000-06:00

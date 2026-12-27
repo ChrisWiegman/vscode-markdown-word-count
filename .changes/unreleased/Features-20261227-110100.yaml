@@ -1,3 +1,0 @@
-kind: Features
-body: 'Allow settings to be set per workspace folder, and let a frontmatter limit of `0` turn off the configured limit for a document.'
-time: 2026-12-27T11:01:00.000000-06:00

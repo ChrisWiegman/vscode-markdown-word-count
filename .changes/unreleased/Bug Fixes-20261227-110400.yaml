@@ -1,3 +1,0 @@
-kind: Bug Fixes
-body: 'Handle empty frontmatter, block scalar indicators, unindented lists, and unmatched quotes in frontmatter.'
-time: 2026-12-27T11:04:00.000000-06:00
