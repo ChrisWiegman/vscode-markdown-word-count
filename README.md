@@ -120,7 +120,7 @@ Note: selection word counts are not affected by `begin-word-count` or `end-word-
 
 ## Requirements
 
-VS Code 1.146.0 or newer.
+VS Code 1.150.0 or newer.
 
 ## Extension Settings
 
