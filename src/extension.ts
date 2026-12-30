@@ -113,7 +113,11 @@ function buildDetailsMessage(parsed: ParsedMarkdown, selectedParsed?: ParsedMark
 		.replace("Frontmatter: | ", "Frontmatter: ");
 }
 
+/** What other extensions can use. Only add to a version. Anything else needs a new one. */
 export interface ExtensionApi {
+	readonly version: 1;
+	/** Counts the words of a Markdown document the way the status bar does. */
+	countWords(markdown: string): number;
 	readonly statusBarItem: vscode.StatusBarItem;
 }
 
@@ -321,7 +325,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
 	// Initialize for currently open editor
 	updateStatusBar();
 
-	return { statusBarItem };
+	return { version: 1, countWords: (markdown) => parseMarkdown(markdown).contentWords, statusBarItem };
 }
 
 export function deactivate(): void {

@@ -41,6 +41,12 @@ suite("Extension", () => {
 		assert.ok(commands.includes(COMMAND_ID));
 	});
 
+	test("counts for other extensions like the status bar does", () => {
+		const text = "---\ntitle: Not counted\nend-word-count: STOP\n---\nThree **bold** words.\n\nSTOP Nothing here.\n";
+		assert.strictEqual(ext.exports.version, 1);
+		assert.strictEqual(ext.exports.countWords(text), 3);
+	});
+
 	suite("status bar item properties", () => {
 		test("is left-aligned", () => {
 			assert.strictEqual(ext.exports.statusBarItem.alignment, vscode.StatusBarAlignment.Left);

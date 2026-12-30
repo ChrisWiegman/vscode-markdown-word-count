@@ -141,6 +141,15 @@ VS Code 1.150.0 or newer.
 
 Color settings accept hex color values (e.g. `#f44747`). All settings can be set per user, workspace, or workspace folder. Setting a limit to `0` disables it; when no limits are set the status bar uses the default theme color with no arrows.
 
+## For Other Extensions
+
+Other extensions can count words the same way, so both show the same number:
+
+```ts
+const counter = vscode.extensions.getExtension("chriswiegman.cw-markdown-word-count");
+const words = (await counter?.activate())?.countWords(document.getText());
+```
+
 ## Known Issues
 
 - Selection word counts are not available in custom editors such as the built-in Markdown Editor, because those editors do not expose their selection to other extensions.
