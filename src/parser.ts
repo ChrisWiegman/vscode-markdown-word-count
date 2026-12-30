@@ -156,6 +156,7 @@ function stripMarkdown(text: string): string {
 	const withoutCode = stripFencedCodeBlocks(text.replace(/\r\n/g, "\n"))
 		// inline code, which cannot span a blank line
 		.replace(/(?<![\\`])(`+)(?!`)(?:(?!\n[ \t]*\n)[\s\S])*?(?<!`)\1(?!`)/g, "")
+		.replace(/\{\{([<%])[\s\S]*?[%>]\}\}/g, "")                  // Hugo shortcodes, keeping text between a pair
 		.replace(/<!--[\s\S]*?-->/g, "")                         // HTML comments
 		.replace(/<[A-Za-z/!?][^<>]*>/g, "");                    // HTML tags and autolinks
 

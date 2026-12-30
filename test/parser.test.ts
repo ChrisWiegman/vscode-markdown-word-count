@@ -370,3 +370,10 @@ Count these three words`;
 		});
 	});
 });
+
+describe("Hugo shortcodes", () => {
+	it("leaves out shortcodes and keeps the text between them", () => {
+		assert.strictEqual(parseMarkdown("One {{< figure src=\"/a b.jpg\" alt=\"Not counted\" >}} two.\n\n{{% note\n  title=\"x\" %}}\nThree four.\n{{% /note %}}").contentWords, 4);
+		assert.strictEqual(parseMarkdown("Use `{{< x >}}` or {{ this }}").contentWords, 3);
+	});
+});
