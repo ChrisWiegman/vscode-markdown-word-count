@@ -222,12 +222,53 @@ function parseFrontmatterFields(yamlBlock: string): FrontmatterField[] {
 	return fields;
 }
 
+/** Reads the fields of TOML frontmatter. Those in a table get its name in front, such as params.color. */
+function parseTomlFields(tomlBlock: string): FrontmatterField[] {
+	const fields: FrontmatterField[] = [];
+	const lines = tomlBlock.split(/\r?\n/);
+	let table = "";
+
+	for (let i = 0; i < lines.length; i++) {
+		const header = lines[i].match(/^\s*\[+\s*([^\]]+?)\s*\]+\s*(?:#.*)?$/);
+
+		if (header) {
+			table = `${header[1]}.`;
+			continue;
+		}
+
+		const match = lines[i].match(/^\s*(?:"([^"]+)"|'([^']+)'|([\w.-]+))\s*=\s*(.*)$/);
+
+		if (!match) continue;
+
+		let value = match[4];
+		const quotes = value.match(/^("""|''')/)?.[1];
+
+		if (quotes) {
+			while (!value.slice(3).includes(quotes) && i + 1 < lines.length) value += `\n${lines[++i]}`;
+
+			const end = value.indexOf(quotes, 3);
+
+			value = value.slice(3, end === -1 ? undefined : end);
+		} else if (value.startsWith("[")) {
+			while (!/\][ \t]*(?:#.*)?$/.test(value) && i + 1 < lines.length) value += ` ${lines[++i].trim()}`;
+		} else {
+			// A comment can follow the value, but "#" also occurs inside quotes
+			value = value.match(/^(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^#]*)/)?.[0] ?? value;
+		}
+
+		fields.push(createFrontmatterField(table + (match[1] ?? match[2] ?? match[3]), value));
+	}
+
+	return fields;
+}
+
 export function parseMarkdown(text: string, enableFrontmatter = true): ParsedMarkdown {
 	const frontmatterMatch = enableFrontmatter
-		? text.match(/^---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)??---[ \t]*(?:\r?\n([\s\S]*))?$/)
+		? text.match(/^(---|\+\+\+)[ \t]*\r?\n(?:([\s\S]*?)\r?\n)??\1[ \t]*(?:\r?\n([\s\S]*))?$/)
 		: null;
-	const frontmatterFields = parseFrontmatterFields(frontmatterMatch?.[1] ?? "");
-	const contentText = frontmatterMatch ? frontmatterMatch[2] ?? "" : text;
+	const parseFields = frontmatterMatch?.[1] === "+++" ? parseTomlFields : parseFrontmatterFields;
+	const frontmatterFields = parseFields(frontmatterMatch?.[2] ?? "");
+	const contentText = frontmatterMatch ? frontmatterMatch[3] ?? "" : text;
 	const stripped = stripMarkdown(getCountableContentText(contentText, frontmatterFields));
 
 	return {

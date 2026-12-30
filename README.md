@@ -1,6 +1,6 @@
 # VS Code Markdown Word Count
 
-A Visual Studio Code extension that shows word and character counts for Markdown files, with per-field breakdowns for YAML frontmatter.
+A Visual Studio Code extension that shows word and character counts for Markdown files, with per-field breakdowns for YAML and TOML frontmatter.
 
 ## Features
 
@@ -92,7 +92,7 @@ Run **Markdown Word Count: Show Details** from the Command Palette (`Ctrl+Shift+
 
 ## Frontmatter Support
 
-The extension parses YAML frontmatter delimited by `---` at the start of the file. Each scalar field is counted separately, making it easy to track word counts for titles, descriptions, and other metadata fields alongside your content.
+The extension parses YAML frontmatter delimited by `---` and TOML frontmatter delimited by `+++` at the start of the file. Each scalar field is counted separately, making it easy to track word counts for titles, descriptions, and other metadata fields alongside your content.
 
 Multi-line scalar values and quoted strings are handled correctly. List items are counted without their `-` markers. Nested object fields are counted as raw YAML, including their keys.
 

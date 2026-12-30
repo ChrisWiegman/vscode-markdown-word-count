@@ -377,3 +377,37 @@ describe("Hugo shortcodes", () => {
 		assert.strictEqual(parseMarkdown("Use `{{< x >}}` or {{ this }}").contentWords, 3);
 	});
 });
+
+describe("TOML frontmatter", () => {
+	it("counts each field and leaves all of them out of the content", () => {
+		const parsed = parseMarkdown([
+			"+++",
+			"title = \"My # Title\" # a comment",
+			"draft = true",
+			"tags = [",
+			"  \"One\",",
+			"  \"Two Three\",",
+			"]",
+			"description = \"\"\"",
+			"Several lines",
+			"of text\"\"\"",
+			"",
+			"[params]",
+			"color = 'dark blue'",
+			"note = '''one",
+			"two''' # not this",
+			"+++",
+			"",
+			"Body text",
+		].join("\n"));
+
+		assert.deepStrictEqual(parsed.frontmatterFields.map(({ key, words }) => [key, words]), [["title", 2], ["draft", 1], ["tags", 3], ["description", 4], ["params.color", 2], ["params.note", 2]]);
+		assert.strictEqual(parsed.frontmatterFields[0].value, "My # Title");
+		assert.strictEqual(parsed.contentWords, 2);
+		assert.ok(parsed.hasFrontmatter);
+	});
+
+	it("doesn't mix delimiters", () => {
+		assert.ok(!parseMarkdown("+++\ntitle = 1\n---\nBody").hasFrontmatter);
+	});
+});
