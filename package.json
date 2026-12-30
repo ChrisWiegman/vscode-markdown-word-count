@@ -3,7 +3,7 @@
   "displayName": "Markdown Word Counter",
   "description": "Shows word and character counts for Markdown files, including frontmatter field breakdowns.",
   "version": "0.7.0",
-  "publisher": "chriswiegman",
+  "publisher": "ChrisWiegman",
   "license": "MIT",
   "repository": {
     "type": "git",
