@@ -1,3 +1,0 @@
-kind: Bug Fixes
-body: 'Fix an endless reload in custom editors when a file is already open under a name with different casing'
-time: 2027-01-01T19:34:00.000000-06:00

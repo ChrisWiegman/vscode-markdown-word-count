@@ -1,3 +1,0 @@
-kind: Bug Fixes
-body: 'Keep the prose after a stray backtick, bracket or escaped tag such as `\<div\>`, instead of reading it as code or HTML'
-time: 2027-01-01T19:35:00.000000-06:00

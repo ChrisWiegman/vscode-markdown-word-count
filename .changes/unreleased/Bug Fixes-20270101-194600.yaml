@@ -1,3 +1,0 @@
-kind: Bug Fixes
-body: 'Find frontmatter after a byte order mark when other extensions count words'
-time: 2027-01-01T19:46:00.000000-06:00

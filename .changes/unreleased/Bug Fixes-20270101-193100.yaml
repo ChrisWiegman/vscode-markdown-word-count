@@ -1,3 +1,0 @@
-kind: Bug Fixes
-body: 'Read frontmatter keys that are quoted or contain spaces, dots or accents, so that `"min-word-count"` works as a limit'
-time: 2027-01-01T19:31:00.000000-06:00
