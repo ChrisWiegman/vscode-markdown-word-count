@@ -454,6 +454,22 @@ suite("Extension", () => {
 				assert.match(ext.exports.statusBarItem.text, /4 Words$/);
 			});
 
+			test("status bar displays word count when the file is open under a different casing", async function() {
+				const uri = await writeTempFile("readonly-case.md", "Hello world foo bar");
+				const otherUri = vscode.Uri.file(path.join(tmpDir, "READONLY-CASE.md"));
+
+				if (!fs.existsSync(otherUri.fsPath)) {
+					this.skip(); // The file system is case-sensitive
+				}
+
+				await vscode.window.showTextDocument(uri, { preview: false });
+				const load = sandbox.spy(vscode.workspace, "openTextDocument");
+				await openWith(otherUri, READONLY_FIXTURE_VIEW_TYPE);
+
+				assert.match(ext.exports.statusBarItem.text, /4 Words$/);
+				assert.ok(load.callCount <= 2, `Loaded the document ${load.callCount} times`);
+			});
+
 			test("status bar updates when the file changes on disk", async () => {
 				const uri = await writeTempFile("readonly-live.md", "Hello world foo bar");
 				await openWith(uri, READONLY_FIXTURE_VIEW_TYPE);

@@ -136,6 +136,16 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
 	// keep a TextDocument open (e.g. a CustomEditorProvider) is showing them.
 	const pendingDocumentLoads = new Set<string>();
 
+	// What those loads returned. On a case-insensitive file system that can be
+	// a document that is already open under a URI with different casing.
+	const loadedDocuments = new Map<string, vscode.TextDocument>();
+
+	function findCustomEditorDocument(uri: vscode.Uri): vscode.TextDocument | undefined {
+		const loaded = loadedDocuments.get(uri.toString());
+
+		return findOpenDocument(uri) ?? (loaded?.isClosed ? undefined : loaded);
+	}
+
 	function loadDocumentForCustomEditor(input: vscode.TabInputCustom): void {
 		const { uri, viewType } = input;
 		const key = uri.toString();
@@ -148,8 +158,9 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
 		pendingDocumentLoads.add(key);
 
 		vscode.workspace.openTextDocument(uri).then(
-			() => {
+			(document) => {
 				pendingDocumentLoads.delete(key);
+				loadedDocuments.set(key, document);
 				updateStatusBar();
 			},
 			() => {
@@ -164,7 +175,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
 		const customInput = getActiveCustomEditorInput();
 
 		if (customInput) {
-			const document = findOpenDocument(customInput.uri);
+			const document = findCustomEditorDocument(customInput.uri);
 
 			if (!document) {
 				loadDocumentForCustomEditor(customInput);
@@ -266,6 +277,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
 			for (const { input } of event.closed) {
 				if (input instanceof vscode.TabInputCustom) {
 					pendingDocumentLoads.delete(input.uri.toString());
+					loadedDocuments.delete(input.uri.toString());
 				}
 			}
 
