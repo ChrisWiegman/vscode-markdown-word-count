@@ -19,11 +19,13 @@ const FOOTNOTE_MARKER_RE = /\[\^[^[\]\s]+\]:?/y;
 const NESTED_MARKERS_RE = /^(?:(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)|>[ \t]*)+/;
 const CHECKBOX_RE = /^\[[ xX]\](?=\s|$)/;
 const LINK_LABEL_RE = /\[(?:[^[\]\\]|\\[\s\S])*\]/y;
-const LINK_TARGET_RE = /\((?:[^()]|\([^()]*\))*\)/y;
+const LINK_TITLE_RE = /[ \t\n]+(?:"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'|\((?:[^()\\]|\\[\s\S])*\))/y;
+const LENIENT_LINK_TARGET_RE = /\((?:[^()]|\([^()]*\))*\)/y;
 const DEFINITION_RE = /\[(?!\^)((?:[^[\]\\\n]|\\.)+)\]:[ \t]*(?:\n[ \t>]*)?(?:<[^<>\n]*>|[^\s<]\S*)(?:(?:[ \t]+|[ \t]*\n[ \t>]*)(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|\((?:[^()\\\n]|\\.)*\)))?[ \t]*(?=\n|$)/y;
 const PLAIN_TEXT_RE = /[^\\`<{![\]\n]+/y;
 
 const MAX_LABEL_LENGTH = 999;
+const MAX_NESTED_PARENTHESES = 32;
 
 function matchAt(re: RegExp, text: string, index: number): RegExpExecArray | null {
 	re.lastIndex = index;
@@ -526,9 +528,57 @@ class MarkdownScanner {
 			return undefined;
 		}
 
-		const target = matchAt(LINK_TARGET_RE, text.slice(start, this.getBlockEnd()), 0);
+		let end = this.findDestinationEnd(start + 1);
 
-		return target ? start + target[0].length : undefined;
+		if (end !== undefined) {
+			end = matchAt(LINK_TITLE_RE, text, end) ? LINK_TITLE_RE.lastIndex : end;
+
+			while (/[ \t\n]/.test(text[end] ?? "")) end++;
+
+			if (text[end] === ")" && end < this.getBlockEnd()) {
+				return end + 1;
+			}
+		}
+
+		// Not valid, but still meant as a link, such as a file name with spaces
+		const lenient = matchAt(LENIENT_LINK_TARGET_RE, text.slice(start, this.getBlockEnd()), 0);
+
+		return lenient ? start + lenient[0].length : undefined;
+	}
+
+	private findDestinationEnd(start: number): number | undefined {
+		const { text } = this;
+		let end = start;
+		let depth = 0;
+
+		while (/[ \t\n]/.test(text[end] ?? "")) end++;
+
+		if (text[end] === "<") {
+			const bracketed = matchAt(/<(?:[^<>\\\n]|\\.)*>/y, text, end);
+
+			return bracketed ? end + bracketed[0].length : undefined;
+		}
+
+		while (end < text.length && !/\s/.test(text[end])) {
+			const shortcodeEnd = text[end] === "{" ? this.findShortcodeEnd(end) : undefined;
+
+			if (shortcodeEnd !== undefined) {
+				end = shortcodeEnd;
+				continue;
+			}
+
+			if (text[end] === "\\" && /[!-/:-@[-`{-~]/.test(text[end + 1] ?? "")) {
+				end++;
+			} else if (text[end] === "(" && ++depth > MAX_NESTED_PARENTHESES) {
+				return undefined;
+			} else if (text[end] === ")" && --depth < 0) {
+				break;
+			}
+
+			end++;
+		}
+
+		return end;
 	}
 }
 

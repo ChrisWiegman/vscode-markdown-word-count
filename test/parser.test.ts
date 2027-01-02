@@ -453,6 +453,8 @@ describe("escapes, links and images", () => {
 		["keeps escaped tags", "Use \\<div\\> here", 3],
 		["keeps an escaped image as a link", "wow \\![a b](http://x) c", 4],
 		["reads code after an escaped backslash", "a \\\\`x y` b", 2],
+		["allows parentheses in titles", "[a b](/u \"title) here\") ![c d](x.png \"Smile :) now\") e", 3],
+		["allows nested parentheses in URLs", "[a b](http://x/a_(b_(c)) \"t u\") c", 3],
 		["allows brackets in text", "[a [b] c](http://x \"my title words\") ![a [b [c]]](x.png) d", 4],
 		["leaves out definitions over several lines", "[r]:\n  <http://x y>\n  \"T h\"\n\na", 1],
 		["leaves out definitions in quotes and lists", "> [r]: /u\n\n- [s]: /u\n\na", 1],

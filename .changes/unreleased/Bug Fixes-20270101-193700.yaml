@@ -1,0 +1,3 @@
+kind: Bug Fixes
+body: 'Leave out link and image titles and URLs that contain parentheses'
+time: 2027-01-01T19:37:00.000000-06:00
