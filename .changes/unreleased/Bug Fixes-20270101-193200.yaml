@@ -1,0 +1,3 @@
+kind: Bug Fixes
+body: 'Leave comments out of YAML frontmatter values, where they kept word count limits and boundary tags from working'
+time: 2027-01-01T19:32:00.000000-06:00

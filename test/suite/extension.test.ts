@@ -237,6 +237,7 @@ suite("Extension", () => {
 		});
 
 		const limitCases: [name: string, frontmatter: string, color: string | undefined][] = [
+			["a quoted number with a comment", "---\nmin-word-count: \"500\" # words\n---", "#f44747"],
 			["a quoted key", "---\n\"min-word-count\": 500\n---", "#f44747"],
 		];
 

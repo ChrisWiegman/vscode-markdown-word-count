@@ -414,11 +414,20 @@ describe("TOML frontmatter", () => {
 
 describe("frontmatter values", () => {
 	const yaml: [source: string, value: string][] = [
+		["a: My post # a comment", "My post"],
+		["a: \"500\" # words", "500"],
+		["a: <!-- B --> # start", "<!-- B -->"],
+		["a: C# and b#c", "C# and b#c"],
+		["a: \"# B\"", "# B"],
+		["a: |\n  # B\n  c # d", "# B c # d"],
+		["a:\n  # note\n  - \"b # c\" # d\n  - e", "b # c e"],
 		["a: 'It''s ok'", "It's ok"],
 		["a: \"<b id=\\\"c\\\">\"", "<b id=\"c\">"],
 		["a: \"b\n  c\"", "b c"],
+		["a: [\nb,\nc # d\n]", "[ b, c ]"],
 		["a:\n  - |\n    b c", "b c"],
 		["a: [Draft] My post", "[Draft] My post"],
+		["begin-word-count: ## Start", "## Start"],
 	];
 
 	for (const [source, value] of yaml) {

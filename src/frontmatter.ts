@@ -70,7 +70,7 @@ interface ScannedValue {
 
 /**
  * Reads up to the end of the line or, when bracketed, up to the closing
- * bracket. TOML comments are left out. Quotes only start a string where a value can
+ * bracket. Comments are left out. Quotes only start a string where a value can
  * start, so that an apostrophe is not mistaken for one.
  */
 function scanValue(text: string, start: number, isBracketed: boolean, isToml: boolean): ScannedValue {
@@ -97,7 +97,7 @@ function scanValue(text: string, start: number, isBracketed: boolean, isToml: bo
 			continue;
 		}
 
-		if (char === "#" && isToml) {
+		if (char === "#" && (isToml || i === 0 || /\s/.test(text[i - 1]))) {
 			const lineEnd = text.indexOf("\n", i);
 
 			i = lineEnd === -1 ? text.length : lineEnd;
@@ -153,7 +153,7 @@ function readDelimitedYaml(text: string): string | undefined {
 	}
 
 	// With more text behind it, the value only happens to start with a quote
-	return /^[ \t]*(?:\r?\n|$)/.test(text.slice(end)) ? value : undefined;
+	return /^[ \t]*(?:[ \t]#.*)?(?:\r?\n|$)/.test(text.slice(end)) ? value : undefined;
 }
 
 function indentOf(line: string): number {
@@ -164,8 +164,8 @@ function indentOf(line: string): number {
 function readPlainYaml(lines: string[]): string {
 	const parts: string[] = [];
 
-	// Lines indented further than this belong to a block scalar, where "-"
-	// does not start a list item.
+	// Lines indented further than this belong to a block scalar, where "#"
+	// does not start a comment.
 	let scalarIndent = Infinity;
 
 	lines.forEach((line, index) => {
@@ -223,7 +223,15 @@ export function parseYamlFields(yamlBlock: string): FrontmatterField[] {
 		}
 	}
 
-	return entries.map(({ key, lines }) => createFrontmatterField(key, readDelimitedYaml(lines.join("\n")) ?? readPlainYaml(lines)));
+	return entries.map(({ key, lines }) => {
+		// A heading can mark where to count. YAML reads an unquoted one as a
+		// comment, which is never what was meant here.
+		if (/^(?:begin|end)-word-count$/.test(key) && lines[0].startsWith("#")) {
+			return createFrontmatterField(key, lines[0]);
+		}
+
+		return createFrontmatterField(key, readDelimitedYaml(lines.join("\n")) ?? readPlainYaml(lines));
+	});
 }
 
 /** Finds the closing quotes of a multi-line TOML string. */

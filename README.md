@@ -94,7 +94,7 @@ Run **Markdown Word Count: Show Details** from the Command Palette (`Ctrl+Shift+
 
 The extension parses YAML frontmatter delimited by `---` and TOML frontmatter delimited by `+++` at the start of the file. Each scalar field is counted separately, making it easy to track word counts for titles, descriptions, and other metadata fields alongside your content.
 
-Multi-line scalar values and quoted strings are handled correctly. List items are counted without their `-` markers. Nested object fields are counted as raw YAML, including their keys.
+Multi-line scalar values and quoted strings are handled correctly. Comments are left out, and list items are counted without their `-` markers. Nested object fields are counted as raw YAML, including their keys.
 
 You can also limit the body range that contributes to the main word count by defining `begin-word-count` and/or `end-word-count` metadata tags. The values are matched exactly against the Markdown content:
 
@@ -119,7 +119,7 @@ If these metadata tags are not defined, the extension counts the whole Markdown 
 
 If a marker is defined but its value does not appear in the document body, the marker is silently ignored and counting proceeds as if it were not set (i.e. the whole document, or the range defined by the other marker, is counted).
 
-If `end-word-count` appears in the document before `begin-word-count`, the end marker will not be found within the post-begin slice and is ignored — counting runs from the begin marker to the end of the document.
+If `end-word-count` appears in the document before `begin-word-count`, the end marker will not be found within the post-begin slice and is ignored — counting runs from the begin marker to the end of the document. An unquoted heading, such as `## Start`, also works as a marker.
 
 Note: `begin-word-count` and `end-word-count` are treated as regular frontmatter fields and will appear in the per-field word count breakdown with word counts reflecting the marker string itself.
 
