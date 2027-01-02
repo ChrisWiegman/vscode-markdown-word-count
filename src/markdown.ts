@@ -104,9 +104,14 @@ class MarkdownScanner {
 	private readonly missingInBlock = new Set<number>();
 	private readonly unclosedFences = new Map<string, number>();
 
-	constructor(private readonly text: string) {
+	constructor(private readonly text: string, isExcerpt: boolean) {
 		for (const match of text.matchAll(/^[ \t>]*\[((?:[^[\]\\\n]|\\.)+)\]:/gm)) {
 			this.definitions.add(normalizeLabel(match[1]));
+		}
+
+		// An excerpt can start inside a list, where indented text is not code
+		if (isExcerpt) {
+			this.listIndent = measureIndent(text.replace(/^(?:[ \t]*\n)+/, ""));
 		}
 	}
 
@@ -184,6 +189,15 @@ class MarkdownScanner {
 			this.brackets = [];
 			this.isAfterBlankLine = true;
 			this.keepLines(line.end);
+
+			return true;
+		}
+
+		const isIndentedCode = line.quoteDepth === 0 && line.indent >= 4 && this.isAfterBlankLine && this.listIndent === 0;
+
+		if (isIndentedCode) {
+			// Blank lines do not end the code, so the next line is read the same way
+			this.position = Math.min(line.end + 1, text.length);
 
 			return true;
 		}
@@ -682,9 +696,12 @@ function stripHeading(line: string): string {
 		.replace(/(?<=[ \t])#+$/, "").trim();
 }
 
-/** Strips Markdown syntax so that only the prose is left to count. */
-export function stripMarkdown(text: string): string {
-	const scanned = new MarkdownScanner(text.replace(/\r\n?/g, "\n")).scan();
+/**
+ * Strips Markdown syntax so that only the prose is left to count. An excerpt
+ * is part of a document, so nothing is known about the text before it.
+ */
+export function stripMarkdown(text: string, isExcerpt = false): string {
+	const scanned = new MarkdownScanner(text.replace(/\r\n?/g, "\n"), isExcerpt).scan();
 
 	return stripTableSyntax(scanned)
 		// thematic breaks and setext heading underlines

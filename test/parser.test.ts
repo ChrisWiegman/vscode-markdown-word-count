@@ -476,6 +476,7 @@ describe("escapes, links and images", () => {
 
 describe("blocks", () => {
 	const cases: [name: string, markdown: string, words: number][] = [
+		["leaves out indented code", "a\n\n\tcode one\n\n\tcode two\n\nb", 2],
 		["keeps indented text in a list", "- one\n\n    still prose here", 4],
 		["keeps indented text in a paragraph", "text\n    lazy words", 3],
 		["does not close a fence with an indented one", "```\na b\n    ```\nc\n```\nd", 1],
@@ -489,6 +490,12 @@ describe("blocks", () => {
 			assert.strictEqual(parseMarkdown(markdown).contentWords, words);
 		});
 	}
+});
+
+describe("excerpts", () => {
+	it("keeps indented text, as the list it is in can be missing", () => {
+		assert.strictEqual(parseMarkdown("    one two\n\n    three", false).contentWords, 3);
+	});
 });
 
 describe("frontmatter values", () => {

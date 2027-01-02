@@ -41,6 +41,10 @@ function getCountableContentText(contentText: string, frontmatterFields: Frontma
 	return countableText;
 }
 
+/**
+ * Counts a Markdown document. Without frontmatter support the text is taken to
+ * be an excerpt, such as a selection, that can start in the middle of a list.
+ */
 export function parseMarkdown(text: string, enableFrontmatter = true): ParsedMarkdown {
 	const frontmatterMatch = enableFrontmatter
 		? text.match(/^(---|\+\+\+)[ \t]*\r?\n(?:([\s\S]*?)\r?\n)??\1[ \t]*(?:\r?\n([\s\S]*))?$/)
@@ -48,7 +52,7 @@ export function parseMarkdown(text: string, enableFrontmatter = true): ParsedMar
 	const parseFields = frontmatterMatch?.[1] === "+++" ? parseTomlFields : parseYamlFields;
 	const frontmatterFields = parseFields(frontmatterMatch?.[2] ?? "");
 	const contentText = frontmatterMatch ? frontmatterMatch[3] ?? "" : text;
-	const stripped = stripMarkdown(getCountableContentText(contentText, frontmatterFields));
+	const stripped = stripMarkdown(getCountableContentText(contentText, frontmatterFields), !enableFrontmatter);
 
 	return {
 		frontmatterFields,
