@@ -19,6 +19,12 @@ const DECLARATION_RE = /<![A-Za-z][^<>]*>/y;
 // after them is not one word.
 const BREAKING_TAG_RE = /^(?:address|article|aside|blockquote|br|caption|center|dd|details|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|legend|li|main|nav|ol|option|p|pre|section|summary|table|tbody|td|tfoot|th|thead|tr|ul)$/i;
 
+const ENTITY_RE = /&(?:#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([A-Za-z][A-Za-z0-9]{1,31}));/y;
+const SPACE_ENTITY_RE = /^(?:nbsp|ensp|emsp|thinsp)$/;
+const INVISIBLE_ENTITY_RE = /^(?:shy|zwj|zwnj|lrm|rlm)$/;
+const PUNCTUATION_ENTITY_RE = /^(?:amp|lt|gt|quot|apos|[nm]dash|hellip|[lr][sd]quo|[sb]dquo|sbquo|[lr]s?aquo|bull|middot|copy|reg|trade|times|divide|plusmn|minus|deg|sect|para|[dD]agger|[lrudh]arr|euro|pound|yen|cent|curren|iexcl|iquest|star|check|ne|le|ge)$/;
+const ACCENTED_ENTITY_RE = /^([A-Za-z])(?:acute|grave|circ|uml|tilde|cedil|ring|caron|slash)$/;
+
 const FOOTNOTE_MARKER_RE = /\[\^[^[\]\s]+\]:?/y;
 const NESTED_MARKERS_RE = /^(?:(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)|>[ \t]*)+/;
 const CHECKBOX_RE = /^\[[ xX]\](?=\s|$)/;
@@ -26,7 +32,7 @@ const LINK_LABEL_RE = /\[(?:[^[\]\\]|\\[\s\S])*\]/y;
 const LINK_TITLE_RE = /[ \t\n]+(?:"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'|\((?:[^()\\]|\\[\s\S])*\))/y;
 const LENIENT_LINK_TARGET_RE = /\((?:[^()]|\([^()]*\))*\)/y;
 const DEFINITION_RE = /\[(?!\^)((?:[^[\]\\\n]|\\.)+)\]:[ \t]*(?:\n[ \t>]*)?(?:<[^<>\n]*>|[^\s<]\S*)(?:(?:[ \t]+|[ \t]*\n[ \t>]*)(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|\((?:[^()\\\n]|\\.)*\)))?[ \t]*(?=\n|$)/y;
-const PLAIN_TEXT_RE = /[^\\`<{![\]\n]+/y;
+const PLAIN_TEXT_RE = /[^\\`<{![\]&\n]+/y;
 
 const MAX_LABEL_LENGTH = 999;
 const MAX_NESTED_PARENTHESES = 32;
@@ -323,6 +329,9 @@ class MarkdownScanner {
 			case "{":
 				this.keepUnless(this.findShortcodeEnd(position));
 				break;
+			case "&":
+				this.scanEntity();
+				break;
 			case "!":
 				if (text[position + 1] === "[") {
 					this.openBracket(true);
@@ -505,6 +514,33 @@ class MarkdownScanner {
 		}
 
 		return firstEnd;
+	}
+
+	private scanEntity(): void {
+		const match = matchAt(ENTITY_RE, this.text, this.position);
+
+		if (!match) {
+			this.keep(1);
+
+			return;
+		}
+
+		const [entity, decimal, hex, name] = match;
+
+		if (name === undefined) {
+			const code = decimal ? Number.parseInt(decimal, 10) : Number.parseInt(hex, 16);
+			const char = code <= 0x10FFFF ? String.fromCodePoint(code) : LITERAL;
+
+			this.keep(entity.length, char.replace(/[!-/:-@[-`{-~]/, LITERAL).replace("\n", " "));
+		} else if (SPACE_ENTITY_RE.test(name)) {
+			this.keep(entity.length, " ");
+		} else if (INVISIBLE_ENTITY_RE.test(name)) {
+			this.keep(entity.length, "");
+		} else if (PUNCTUATION_ENTITY_RE.test(name)) {
+			this.keep(entity.length, LITERAL);
+		} else {
+			this.keep(entity.length, name.match(ACCENTED_ENTITY_RE)?.[1]);
+		}
 	}
 
 	private openBracket(isImage: boolean): void {

@@ -16,7 +16,7 @@ The count updates live as you type and excludes Markdown syntax — heading mark
 
 Words are counted using common word processor conventions:
 
-- Standalone punctuation and symbols, such as a dash between spaces or `&`, are not counted.
+- Standalone punctuation and symbols, such as a dash between spaces, `&` or `&mdash;`, are not counted.
 - Chinese and Japanese text counts each character as one word.
 - Korean, like English, is counted by the spaces between words.
 - Thai, Lao, Khmer, and Burmese text is split into words using a dictionary.
