@@ -28,6 +28,7 @@ const ACCENTED_ENTITY_RE = /^([A-Za-z])(?:acute|grave|circ|uml|tilde|cedil|ring|
 const FOOTNOTE_MARKER_RE = /\[\^[^[\]\s]+\]:?/y;
 const NESTED_MARKERS_RE = /^(?:(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)|>[ \t]*)+/;
 const CHECKBOX_RE = /^\[[ xX]\](?=\s|$)/;
+const CALLOUT_RE = /^\[![\w-]+\][+-]?/;
 const LINK_LABEL_RE = /\[(?:[^[\]\\]|\\[\s\S])*\]/y;
 const LINK_TITLE_RE = /[ \t\n]+(?:"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'|\((?:[^()\\]|\\[\s\S])*\))/y;
 const LENIENT_LINK_TARGET_RE = /\((?:[^()]|\([^()]*\))*\)/y;
@@ -243,12 +244,12 @@ class MarkdownScanner {
 		}
 
 		const definition = matchAt(DEFINITION_RE, text, line.end - content.length);
-		const checkbox = isListItem ? content.match(CHECKBOX_RE)?.[0] : undefined;
+		const hiddenStart = (isListItem ? CHECKBOX_RE : line.quoteDepth > 0 ? CALLOUT_RE : undefined)?.exec(content)?.[0] ?? "";
 
 		if (definition) {
 			this.position = DEFINITION_RE.lastIndex;
-		} else if (checkbox) {
-			this.position += checkbox.length;
+		} else if (hiddenStart) {
+			this.position += hiddenStart.length;
 		}
 
 		this.isAfterBlankLine = false;
