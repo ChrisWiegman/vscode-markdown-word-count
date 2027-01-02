@@ -236,6 +236,24 @@ suite("Extension", () => {
 			assert.match(ext.exports.statusBarItem.text, /1 \/ 3 Words/);
 		});
 
+		const limitCases: [name: string, frontmatter: string, color: string | undefined][] = [
+			["a quoted key", "---\n\"min-word-count\": 500\n---", "#f44747"],
+		];
+
+		for (const [name, frontmatter, color] of limitCases) {
+			test(`reads ${name}`, async () => {
+				const doc = await vscode.workspace.openTextDocument({
+					content: `${frontmatter}\nHello world foo bar`,
+					language: "markdown",
+				});
+				await vscode.window.showTextDocument(doc);
+				await new Promise((resolve) => setTimeout(resolve, 100));
+
+				assert.match(ext.exports.statusBarItem.text, /4 Words$/);
+				assert.strictEqual(ext.exports.statusBarItem.color, color);
+			});
+		}
+
 		test("a frontmatter limit of 0 disables the configured limit", async () => {
 			const config = vscode.workspace.getConfiguration("markdownWordCount");
 			await config.update("minWordCount", 10, vscode.ConfigurationTarget.Global);

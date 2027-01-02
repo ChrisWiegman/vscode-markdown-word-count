@@ -190,9 +190,23 @@ function readPlainYaml(lines: string[]): string {
 
 /** Splits an unindented "key: value" line. */
 function splitYamlKey(line: string): [key: string, value: string] | undefined {
+	if (line[0] === "\"" || line[0] === "'") {
+		const quoted = matchQuoted(line, 0);
+		const value = quoted && line.slice(quoted.length).match(/^\s*:(?:\s+(.*))?$/);
+
+		return value ? [unquoteYaml(quoted), value[1] ?? ""] : undefined;
+	}
+
 	const simple = line.match(/^([A-Za-z_][A-Za-z0-9_-]*)\s*:\s*(.*)$/);
 
-	return simple ? [simple[1], simple[2]] : undefined;
+	if (simple) {
+		return [simple[1], simple[2]];
+	}
+
+	const end = line.search(/:(?:\s|$)/);
+	const key = line.slice(0, Math.max(end, 0)).trimEnd();
+
+	return /^[^\s\-?:,[\]{}#&*!|>%@`<]/.test(key) && !/\s#/.test(key) ? [key, line.slice(end + 1).trim()] : undefined;
 }
 
 /** Reads the top-level fields of YAML frontmatter. */
@@ -274,13 +288,14 @@ export function parseTomlFields(tomlBlock: string): FrontmatterField[] {
 		const lineEnd = text.indexOf("\n", position);
 		const line = text.slice(position, lineEnd === -1 ? text.length : lineEnd);
 		const header = line.match(/^\s*\[+([^[\]]+)\]+\s*(?:#.*)?$/);
-		const field = line.match(/^\s*("[^"]+"|'[^']+'|[\w.-]+)\s*=\s*/);
+		const field = line.match(/^\s*((?:"(?:[^"\\]|\\.)*"|'[^']*'|[\w-]+)(?:\s*\.\s*(?:"(?:[^"\\]|\\.)*"|'[^']*'|[\w-]+))*)\s*=\s*/);
 		let end = position + line.length;
 
 		if (header) {
 			table = `${header[1].trim()}.`;
 		} else if (field) {
-			const key = field[1].replace(/^(["'])(.*)\1$/, "$2");
+			const keyParts = field[1].match(/"(?:[^"\\]|\\.)*"|'[^']*'|[\w-]+/g) ?? [];
+			const key = keyParts.map((part) => part.replace(/^(["'])(.*)\1$/, "$2")).join(".");
 			const value = readTomlValue(text, position + field[0].length);
 
 			fields.push(createFrontmatterField(table + key, value.value));

@@ -443,4 +443,11 @@ describe("frontmatter values", () => {
 			assert.strictEqual(parseMarkdown(`+++\n${source}\n+++\nBody`).frontmatterFields[0].value, value);
 		});
 	}
+
+	it("reads quoted and unusual keys", () => {
+		const getKeys = (text: string) => parseMarkdown(text).frontmatterFields.map(({ key }) => key);
+
+		assert.deepStrictEqual(getKeys("---\n\"a\": 1\nmy key: 2\na.b: 3\ntítulo: 4\n2fa: 5\n---\n"), ["a", "my key", "a.b", "título", "2fa"]);
+		assert.deepStrictEqual(getKeys("+++\na.\"b c\" = 1\nd . e = 2\n+++\n"), ["a.b c", "d.e"]);
+	});
 });
