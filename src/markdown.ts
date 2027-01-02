@@ -3,7 +3,7 @@
 const LITERAL = "\uE000";
 
 const FENCE_RE = /^(`{3,}(?!.*`)|~{3,})/;
-const LIST_MARKER_RE = /^(?:[-*+]|\d{1,9}[.)])(?=[ \t]|$)/;
+const LIST_MARKER_RE = /^(?:[-*+]|(\d{1,9})[.)])(?=[ \t]|$)/;
 const THEMATIC_BREAK_RE = /^([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const SETEXT_UNDERLINE_RE = /^(?:-+|=+)[ \t]*$/;
 const HEADING_RE = /^#{1,6}(?=[ \t]|$)/;
@@ -98,6 +98,9 @@ class MarkdownScanner {
 
 	// What the lines so far mean for the next one
 	private listIndent = 0;
+	private isInQuotedList = false;
+	private isInParagraph = false;
+	private quoteDepth = 0;
 	private isAfterBlankLine = true;
 
 	// What is known not to follow, so that it is not searched for again
@@ -147,8 +150,18 @@ class MarkdownScanner {
 		};
 	}
 
+	/** Whether a list marker starts a list item instead of being part of the text. */
 	private isListItem(line: Line): boolean {
-		return LIST_MARKER_RE.test(line.text) && !THEMATIC_BREAK_RE.test(line.text);
+		const marker = line.text.match(LIST_MARKER_RE);
+
+		if (!marker || THEMATIC_BREAK_RE.test(line.text)) {
+			return false;
+		}
+
+		// A sentence can wrap just before a number. Only 1 interrupts a paragraph.
+		const isInList = line.quoteDepth > 0 ? this.isInQuotedList : this.listIndent > 0;
+
+		return !this.isInParagraph || isInList || marker[1] === undefined || Number(marker[1]) === 1;
 	}
 
 	private findBlockEnd(): number {
@@ -186,9 +199,15 @@ class MarkdownScanner {
 		const start = this.position;
 		const line = this.readLine(start);
 
+		// A quote interrupts a paragraph, but a paragraph can outlast a quote
+		this.isInParagraph &&= line.quoteDepth <= this.quoteDepth;
+		this.quoteDepth = line.quoteDepth;
+
 		if (line.text === "") {
 			this.brackets = [];
 			this.isAfterBlankLine = true;
+			this.isInParagraph = false;
+			this.isInQuotedList &&= line.quoteDepth > 0;
 			this.keepLines(line.end);
 
 			return true;
@@ -213,7 +232,10 @@ class MarkdownScanner {
 			this.position = line.end - content.length;
 		}
 
-		if (line.quoteDepth === 0) {
+		if (line.quoteDepth > 0) {
+			this.isInQuotedList ||= isListItem;
+		} else {
+			this.isInQuotedList = false;
 			this.trackList(line, isListItem);
 		}
 
@@ -222,6 +244,7 @@ class MarkdownScanner {
 			const end = this.findFenceEnd(line, fence, fenceIndent, isListItem);
 
 			this.isAfterBlankLine = false;
+			this.isInParagraph = false;
 			this.brackets = [];
 
 			if (end !== undefined) {
@@ -253,6 +276,7 @@ class MarkdownScanner {
 		}
 
 		this.isAfterBlankLine = false;
+		this.isInParagraph = !isListItem && !THEMATIC_BREAK_RE.test(line.text) && !HEADING_RE.test(line.text) && !SETEXT_UNDERLINE_RE.test(line.text);
 
 		return false;
 	}

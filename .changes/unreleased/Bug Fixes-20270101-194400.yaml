@@ -1,0 +1,3 @@
+kind: Bug Fixes
+body: 'Count a number at the start of a wrapped line, such as a year, instead of reading it as a list marker'
+time: 2027-01-01T19:44:00.000000-06:00

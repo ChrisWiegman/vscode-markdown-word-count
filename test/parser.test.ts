@@ -482,6 +482,8 @@ describe("blocks", () => {
 		["does not close a fence with an indented one", "```\na b\n    ```\nc\n```\nd", 1],
 		["ends a fence with the quote it is in", "> ```\n> a\n\nmid words\n\n> ```\n> b\n> ```\nend", 3],
 		["leaves out a nested checkbox", "- - [x] b", 1],
+		["keeps a number that a sentence wraps before", "It was in\n2024. Then things changed", 7],
+		["keeps a number at the start of a tag", "<b>2024. Great year</b>", 3],
 		["leaves out numbers of list items", "1. a\n2. b\n\n> 1. c\n> 2. d", 4],
 		["leaves out heading attributes", "## My Title {#id .class}\n\n### {Braces} stay", 4],
 		["leaves out callout markers", "> [!NOTE]\n> Remember this", 2],
