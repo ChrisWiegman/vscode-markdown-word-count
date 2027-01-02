@@ -1,9 +1,7 @@
-export interface FrontmatterField {
-	key: string;
-	value: string;
-	words: number;
-	chars: number;
-}
+import { FrontmatterField, parseTomlFields, parseYamlFields } from "./frontmatter";
+import { countWords } from "./words";
+
+export { countWords, FrontmatterField };
 
 export interface ParsedMarkdown {
 	frontmatterFields: FrontmatterField[];
@@ -11,57 +9,6 @@ export interface ParsedMarkdown {
 	contentWords: number;
 	contentChars: number;
 	hasFrontmatter: boolean;
-}
-
-// Chinese and Japanese are written without spaces. By convention (and as in
-// Microsoft Word) each character counts as a word. The two literals are the
-// Japanese long vowel marks, which Unicode does not assign to a single script.
-const CJK_CHARACTER_RE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u30FC\uFF70]/gu;
-
-// These scripts have multi-character words but no spaces between them, so
-// finding the words takes a dictionary, which Intl.Segmenter provides.
-const UNSPACED_SCRIPT_RE = /[\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]+/gu;
-
-let wordSegmenter: Intl.Segmenter | undefined;
-
-function countSegmentedWords(text: string): number {
-	wordSegmenter ??= new Intl.Segmenter(undefined, { granularity: "word" });
-
-	let count = 0;
-
-	for (const segment of wordSegmenter.segment(text)) {
-		if (segment.isWordLike) {
-			count++;
-		}
-	}
-
-	return count;
-}
-
-export function countWords(text: string): number {
-	let count = 0;
-
-	const spacedText = text
-		.replace(CJK_CHARACTER_RE, () => {
-			count++;
-
-			return " ";
-		})
-		.replace(UNSPACED_SCRIPT_RE, (run) => {
-			count += countSegmentedWords(run);
-
-			return " ";
-		});
-
-	// Everything else is separated by spaces. Standalone punctuation and
-	// symbols, such as a spaced dash or "&", are not words.
-	for (const token of spacedText.split(/\s+/)) {
-		if (/[\p{L}\p{N}]/u.test(token)) {
-			count++;
-		}
-	}
-
-	return count;
 }
 
 function getFrontmatterFieldValue(fields: FrontmatterField[], key: string): string {
@@ -182,91 +129,11 @@ function stripMarkdown(text: string): string {
 		.replace(/\\([!-/:-@[-`{-~])/g, "$1");                   // backslash escapes
 }
 
-function createFrontmatterField(key: string, rawValue: string): FrontmatterField {
-	const value = rawValue.trim().replace(/^(["'])([\s\S]*)\1$/, "$2");
-
-	return { key, value, words: countWords(value), chars: value.length };
-}
-
-function parseFrontmatterFields(yamlBlock: string): FrontmatterField[] {
-	const fields: FrontmatterField[] = [];
-
-	let currentKey: string | null = null;
-	let currentValue = "";
-	let isBlockScalar = false;
-
-	for (const line of yamlBlock.split(/\r?\n/)) {
-		const keyValueMatch = line.match(/^([A-Za-z_][A-Za-z0-9_-]*)\s*:\s*(.*)$/);
-
-		if (keyValueMatch) {
-			if (currentKey !== null) {
-				fields.push(createFrontmatterField(currentKey, currentValue));
-			}
-
-			currentKey = keyValueMatch[1];
-			// "|" and ">" (with optional modifiers) introduce a multi-line
-			// value and are not part of it.
-			isBlockScalar = /^[|>][-+0-9]{0,2}\s*(?:#.*)?$/.test(keyValueMatch[2]);
-			currentValue = isBlockScalar ? "" : keyValueMatch[2];
-		} else if (currentKey !== null && /^(?:\s|-\s)/.test(line)) {
-			const text = line.trim();
-
-			currentValue += " " + (isBlockScalar ? text : text.replace(/^-\s+/, ""));
-		}
-	}
-
-	if (currentKey !== null) {
-		fields.push(createFrontmatterField(currentKey, currentValue));
-	}
-
-	return fields;
-}
-
-/** Reads the fields of TOML frontmatter. Those in a table get its name in front, such as params.color. */
-function parseTomlFields(tomlBlock: string): FrontmatterField[] {
-	const fields: FrontmatterField[] = [];
-	const lines = tomlBlock.split(/\r?\n/);
-	let table = "";
-
-	for (let i = 0; i < lines.length; i++) {
-		const header = lines[i].match(/^\s*\[+\s*([^\]]+?)\s*\]+\s*(?:#.*)?$/);
-
-		if (header) {
-			table = `${header[1]}.`;
-			continue;
-		}
-
-		const match = lines[i].match(/^\s*(?:"([^"]+)"|'([^']+)'|([\w.-]+))\s*=\s*(.*)$/);
-
-		if (!match) continue;
-
-		let value = match[4];
-		const quotes = value.match(/^("""|''')/)?.[1];
-
-		if (quotes) {
-			while (!value.slice(3).includes(quotes) && i + 1 < lines.length) value += `\n${lines[++i]}`;
-
-			const end = value.indexOf(quotes, 3);
-
-			value = value.slice(3, end === -1 ? undefined : end);
-		} else if (value.startsWith("[")) {
-			while (!/\][ \t]*(?:#.*)?$/.test(value) && i + 1 < lines.length) value += ` ${lines[++i].trim()}`;
-		} else {
-			// A comment can follow the value, but "#" also occurs inside quotes
-			value = value.match(/^(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^#]*)/)?.[0] ?? value;
-		}
-
-		fields.push(createFrontmatterField(table + (match[1] ?? match[2] ?? match[3]), value));
-	}
-
-	return fields;
-}
-
 export function parseMarkdown(text: string, enableFrontmatter = true): ParsedMarkdown {
 	const frontmatterMatch = enableFrontmatter
 		? text.match(/^(---|\+\+\+)[ \t]*\r?\n(?:([\s\S]*?)\r?\n)??\1[ \t]*(?:\r?\n([\s\S]*))?$/)
 		: null;
-	const parseFields = frontmatterMatch?.[1] === "+++" ? parseTomlFields : parseFrontmatterFields;
+	const parseFields = frontmatterMatch?.[1] === "+++" ? parseTomlFields : parseYamlFields;
 	const frontmatterFields = parseFields(frontmatterMatch?.[2] ?? "");
 	const contentText = frontmatterMatch ? frontmatterMatch[3] ?? "" : text;
 	const stripped = stripMarkdown(getCountableContentText(contentText, frontmatterFields));

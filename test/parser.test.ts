@@ -411,3 +411,36 @@ describe("TOML frontmatter", () => {
 		assert.ok(!parseMarkdown("+++\ntitle = 1\n---\nBody").hasFrontmatter);
 	});
 });
+
+describe("frontmatter values", () => {
+	const yaml: [source: string, value: string][] = [
+		["a: 'It''s ok'", "It's ok"],
+		["a: \"<b id=\\\"c\\\">\"", "<b id=\"c\">"],
+		["a: \"b\n  c\"", "b c"],
+		["a:\n  - |\n    b c", "b c"],
+		["a: [Draft] My post", "[Draft] My post"],
+	];
+
+	for (const [source, value] of yaml) {
+		it(`reads ${JSON.stringify(source)}`, () => {
+			assert.strictEqual(parseMarkdown(`---\n${source}\n---\nBody`).frontmatterFields[0].value, value);
+		});
+	}
+
+	const toml: [source: string, value: string][] = [
+		["a = \"<b id=\\\"c\\\">\"", "<b id=\"c\">"],
+		["a = 'b\\c'", "b\\c"],
+		["a = [\"b\", \"c\"] # d e", "[\"b\", \"c\"]"],
+		["a = [\n  \"b\", # see [c]\n  \"d\"\n]", "[ \"b\", \"d\" ]"],
+		["a = [[\"b\"],\n[\"c\"]]", "[[\"b\"], [\"c\"]]"],
+		["a = { b = \"c # d\" }", "{ b = \"c # d\" }"],
+		["a = \"\"\"b \\\"\"\" c\"\"\"", "b \"\"\" c"],
+		["a = \"\"\"b \"c\"\"\"\"", "b \"c\""],
+	];
+
+	for (const [source, value] of toml) {
+		it(`reads ${JSON.stringify(source)}`, () => {
+			assert.strictEqual(parseMarkdown(`+++\n${source}\n+++\nBody`).frontmatterFields[0].value, value);
+		});
+	}
+});
