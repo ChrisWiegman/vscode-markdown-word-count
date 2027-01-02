@@ -735,9 +735,10 @@ export function stripMarkdown(text: string, isExcerpt = false): string {
 		.replace(/^[ \t>]*([-*_=])(?:[ \t]*\1)*[ \t]*$/gm, "")
 		// headings
 		.split("\n").map(stripHeading).join("\n")
-		// bold, italic and strikethrough
-		.replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, "$2")
-		.replace(/\*(?=\S)(.+?)(?<=\S)\*/g, "$1")
-		.replace(/(?<![\p{L}\p{N}])_(?=\S)(.+?)(?<=\S)_(?![\p{L}\p{N}])/gu, "$1")
-		.replace(/~~(.*?)~~/g, "$1");
+		// Bold, italic and strikethrough. The length is limited to keep long
+		// lines with unmatched markers fast.
+		.replace(/(\*\*|__)(?=\S)(.{1,1000}?)(?<=\S)\1/g, "$2")
+		.replace(/\*(?=\S)(.{1,1000}?)(?<=\S)\*/g, "$1")
+		.replace(/(?<![\p{L}\p{N}])_(?=\S)(.{1,1000}?)(?<=\S)_(?![\p{L}\p{N}])/gu, "$1")
+		.replace(/~~(.{0,1000}?)~~/g, "$1");
 }

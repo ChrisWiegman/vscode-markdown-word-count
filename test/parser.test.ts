@@ -550,3 +550,18 @@ describe("frontmatter values", () => {
 		assert.deepStrictEqual(getKeys("+++\na.\"b c\" = 1\nd . e = 2\n+++\n"), ["a.b c", "d.e"]);
 	});
 });
+
+describe("long input", () => {
+	it("is handled quickly", () => {
+		const inputs = ["**a ", "2 *x ", "_a ", "<!-- ", "{{< ", "`` a ` ", "[a](", "<a b=\"", "> ```a\n", "&amp"].map((chunk) => chunk.repeat(20000));
+
+		inputs.push(`# a${" ".repeat(20000)}x`, `+++\na = [\n${"\"x\",\n".repeat(20000)}]\n+++\n`);
+
+		for (const input of inputs) {
+			const start = Date.now();
+
+			parseMarkdown(input);
+			assert.ok(Date.now() - start < 500, `Too slow for ${JSON.stringify(input.slice(0, 10))}`);
+		}
+	});
+});
