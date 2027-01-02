@@ -471,6 +471,8 @@ describe("blocks", () => {
 	const cases: [name: string, markdown: string, words: number][] = [
 		["keeps indented text in a list", "- one\n\n    still prose here", 4],
 		["keeps indented text in a paragraph", "text\n    lazy words", 3],
+		["does not close a fence with an indented one", "```\na b\n    ```\nc\n```\nd", 1],
+		["ends a fence with the quote it is in", "> ```\n> a\n\nmid words\n\n> ```\n> b\n> ```\nend", 3],
 		["leaves out a nested checkbox", "- - [x] b", 1],
 		["leaves out numbers of list items", "1. a\n2. b\n\n> 1. c\n> 2. d", 4],
 	];

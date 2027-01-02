@@ -191,7 +191,8 @@ class MarkdownScanner {
 		}
 
 		if (fence) {
-			const end = this.findFenceEnd(line, fence);
+			const fenceIndent = line.indent + markers.length;
+			const end = this.findFenceEnd(line, fence, fenceIndent, isListItem);
 
 			this.isAfterBlankLine = false;
 			this.brackets = [];
@@ -245,8 +246,10 @@ class MarkdownScanner {
 	}
 
 	/** Returns where the text continues after a fenced code block, if it is closed. */
-	private findFenceEnd(opening: Line, fence: string): number | undefined {
-		const kind = fence[0];
+	private findFenceEnd(opening: Line, fence: string, fenceIndent: number, isListItem: boolean): number | undefined {
+		const isInList = isListItem || (opening.quoteDepth === 0 && this.listIndent > 0 && opening.indent >= this.listIndent);
+		const containerIndent = isListItem ? opening.indent + 2 : isInList ? this.listIndent : 0;
+		const kind = `${fence[0]}${opening.quoteDepth}${isInList}`;
 
 		if (fence.length >= (this.unclosedFences.get(kind) ?? Infinity)) {
 			return undefined;
@@ -255,13 +258,22 @@ class MarkdownScanner {
 		let { end } = opening;
 
 		while (end < this.text.length) {
-			const line = this.readLine(end + 1);
+			const start = end + 1;
+			const line = this.readLine(start);
+			const isOutside = line.quoteDepth < opening.quoteDepth || (line.text !== "" && line.indent < containerIndent);
+
+			if (isOutside) {
+				return start;
+			}
 
 			const closing = line.text.match(/^(`{3,}|~{3,})[ \t]*$/)?.[1];
 
 			end = line.end;
 
-			if (closing?.[0] === fence[0] && closing.length >= fence.length) {
+			if (
+				closing?.[0] === fence[0] && closing.length >= fence.length &&
+				line.quoteDepth === opening.quoteDepth && line.indent <= fenceIndent + 3
+			) {
 				return Math.min(end + 1, this.text.length);
 			}
 		}
