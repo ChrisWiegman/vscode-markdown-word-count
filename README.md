@@ -20,6 +20,8 @@ Words are counted using common word processor conventions:
 - Chinese and Japanese text counts each character as one word.
 - Korean, like English, is counted by the spaces between words.
 - Thai, Lao, Khmer, and Burmese text is split into words using a dictionary.
+- Words joined by a dash without spaces, such as `word—word`, count as one.
+- A bare URL counts as one word. A URL in angle brackets, such as `<https://example.com>`, is not counted.
 
 ### Selection Word Count
 
@@ -63,7 +65,7 @@ All three colors are fully configurable to match your theme. See [Extension Sett
 
 #### Per-Document Limits via Frontmatter
 
-You can also set word count limits on a per-document basis by adding `min-word-count` or `max-word-count` to the file's YAML frontmatter:
+You can also set word count limits on a per-document basis by adding `min-word-count` or `max-word-count` to the file's YAML or TOML frontmatter:
 
 ```yaml
 ---
@@ -94,7 +96,7 @@ Run **Markdown Word Count: Show Details** from the Command Palette (`Ctrl+Shift+
 
 The extension parses YAML frontmatter delimited by `---` and TOML frontmatter delimited by `+++` at the start of the file. Each scalar field is counted separately, making it easy to track word counts for titles, descriptions, and other metadata fields alongside your content.
 
-Multi-line scalar values and quoted strings are handled correctly. Comments are left out, and list items are counted without their `-` markers. Nested object fields are counted as raw YAML, including their keys.
+Multi-line scalar values and quoted strings are handled correctly. Comments are left out, and list items are counted without their `-` markers. Nested object fields are counted as raw YAML, including their keys. TOML fields in a table are listed with its name in front, such as `params.color`.
 
 You can also limit the body range that contributes to the main word count by defining `begin-word-count` and/or `end-word-count` metadata tags. The values are matched exactly against the Markdown content:
 
@@ -123,7 +125,7 @@ If `end-word-count` appears in the document before `begin-word-count`, the end m
 
 Note: `begin-word-count` and `end-word-count` are treated as regular frontmatter fields and will appear in the per-field word count breakdown with word counts reflecting the marker string itself.
 
-Note: selection word counts are not affected by `begin-word-count` or `end-word-count` — they always reflect the raw selected text.
+Note: selection word counts are not affected by `begin-word-count` or `end-word-count` — they always cover everything you select, including any frontmatter.
 
 ## Requirements
 
@@ -153,6 +155,7 @@ const words = (await counter?.activate())?.countWords(document.getText());
 ## Known Issues
 
 - Selection word counts are not available in custom editors such as the built-in Markdown Editor, because those editors do not expose their selection to other extensions.
+- Indented code inside a list is counted, because it looks the same as an indented paragraph. Fenced code blocks are not affected.
 
 ## Release Notes
 

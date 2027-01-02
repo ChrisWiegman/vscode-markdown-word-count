@@ -1,0 +1,3 @@
+kind: Chores
+body: 'Document TOML limits, how URLs and joined words are counted, and known issues in the README'
+time: 2027-01-01T19:47:00.000000-06:00
