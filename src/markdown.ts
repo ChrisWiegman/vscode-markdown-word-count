@@ -685,6 +685,7 @@ function stripTableSyntax(text: string): string {
 	return lines.join("\n");
 }
 
+/** Strips heading markers, and the attributes that Hugo allows after a heading. */
 function stripHeading(line: string): string {
 	const marker = line.match(/^[ \t]*#{1,6}(?=[ \t]|$)/)?.[0];
 
@@ -693,6 +694,7 @@ function stripHeading(line: string): string {
 	}
 
 	return line.slice(marker.length).trimEnd()
+		.replace(/\{[ \t]*[#.][^{}]*\}$/, "").trimEnd()
 		.replace(/(?<=[ \t])#+$/, "").trim();
 }
 

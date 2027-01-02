@@ -483,6 +483,7 @@ describe("blocks", () => {
 		["ends a fence with the quote it is in", "> ```\n> a\n\nmid words\n\n> ```\n> b\n> ```\nend", 3],
 		["leaves out a nested checkbox", "- - [x] b", 1],
 		["leaves out numbers of list items", "1. a\n2. b\n\n> 1. c\n> 2. d", 4],
+		["leaves out heading attributes", "## My Title {#id .class}\n\n### {Braces} stay", 4],
 	];
 
 	for (const [name, markdown, words] of cases) {

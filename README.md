@@ -12,7 +12,7 @@ When a Markdown file is active, the current word count appears in the status bar
  123 Words
 ```
 
-The count updates live as you type and excludes Markdown syntax — heading markers, bold/italic markers, code blocks (fenced or indented), inline code, images, HTML tags and comments, scripts and styles, Hugo shortcodes, table borders, horizontal rules, link URLs, and list, task, and quote markers are all stripped before counting, so only prose words are counted.
+The count updates live as you type and excludes Markdown syntax — heading markers and attributes, bold/italic markers, code blocks (fenced or indented), inline code, images, HTML tags and comments, scripts and styles, Hugo shortcodes, table borders, horizontal rules, link URLs, and list, task, and quote markers are all stripped before counting, so only prose words are counted.
 
 Words are counted using common word processor conventions:
 
