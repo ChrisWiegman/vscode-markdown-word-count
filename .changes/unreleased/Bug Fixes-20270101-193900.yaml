@@ -1,0 +1,3 @@
+kind: Bug Fixes
+body: 'Leave the contents of `<script>` and `<style>` out of the count'
+time: 2027-01-01T19:39:00.000000-06:00

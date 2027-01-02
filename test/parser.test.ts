@@ -441,6 +441,7 @@ describe("HTML", () => {
 		["ends an unclosed tag at a blank line", "Hello <a href=\"x\n\nmore text\n\n> quoted here", 7],
 		["keeps text between unrelated angle brackets in different paragraphs", "if x <y then stop\n\nA long paragraph here\n\n> quoted text", 11],
 		["allows angle brackets in attributes", "<img alt=\"a -> b c\" src=\"x\"> d <i title=\"x < y\">e</i>", 2],
+		["leaves out scripts and styles", "Hi\n\n<script>\nvar a;\n\nb();\n</script>\n\n<style>\np { color: red }\n</style>\nBye", 2],
 	];
 
 	for (const [name, markdown, words] of cases) {

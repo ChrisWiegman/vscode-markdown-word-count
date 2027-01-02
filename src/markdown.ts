@@ -449,7 +449,33 @@ class MarkdownScanner {
 			return;
 		}
 
-		this.keep(tag[0].length, BREAKING_TAG_RE.test(tag[1]) ? " " : "");
+		const end = position + tag[0].length;
+		const name = tag[1].toLowerCase();
+
+		if ((name === "script" || name === "style") && tag[0][1] !== "/") {
+			this.position = this.findRawTextEnd(name, end) ?? end;
+
+			return;
+		}
+
+		this.keep(tag[0].length, BREAKING_TAG_RE.test(name) ? " " : "");
+	}
+
+	/** Finds the end of a script or style, whose contents are not text. */
+	private findRawTextEnd(name: string, start: number): number | undefined {
+		if (this.missing.has(name)) {
+			return undefined;
+		}
+
+		const closingRe = name === "script" ? /<\/script\s*>/gi : /<\/style\s*>/gi;
+
+		if (matchAt(closingRe, this.text, start)) {
+			return closingRe.lastIndex;
+		}
+
+		this.missing.add(name);
+
+		return undefined;
 	}
 
 	/** Finds the end of a Hugo shortcode. Its parameters can contain the closing delimiter in quotes. */
