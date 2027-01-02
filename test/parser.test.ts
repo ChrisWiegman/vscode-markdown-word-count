@@ -435,6 +435,8 @@ describe("syntax inside other syntax", () => {
 
 describe("HTML", () => {
 	const cases: [name: string, markdown: string, words: number][] = [
+		["separates words at a line break", "one<br>two<br/>three", 3],
+		["separates words at block tags", "<ul><li>one</li><li>two</li></ul>", 2],
 		["keeps words with inline tags whole", "f<b>o</b>o", 1],
 		["ends an unclosed tag at a blank line", "Hello <a href=\"x\n\nmore text\n\n> quoted here", 7],
 		["keeps text between unrelated angle brackets in different paragraphs", "if x <y then stop\n\nA long paragraph here\n\n> quoted text", 11],

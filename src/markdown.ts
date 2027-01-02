@@ -15,6 +15,10 @@ const CLOSING_TAG_RE = /<\/([A-Za-z][A-Za-z0-9-]*)\s*>/y;
 const AUTOLINK_RE = /<(?:[A-Za-z][A-Za-z0-9+.-]+:[^\s<>]*|[\w.+-]+@[\w.-]+)>/y;
 const DECLARATION_RE = /<![A-Za-z][^<>]*>/y;
 
+// Tags that a browser starts a new line or cell for, so the text before and
+// after them is not one word.
+const BREAKING_TAG_RE = /^(?:address|article|aside|blockquote|br|caption|center|dd|details|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|legend|li|main|nav|ol|option|p|pre|section|summary|table|tbody|td|tfoot|th|thead|tr|ul)$/i;
+
 const FOOTNOTE_MARKER_RE = /\[\^[^[\]\s]+\]:?/y;
 const NESTED_MARKERS_RE = /^(?:(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)|>[ \t]*)+/;
 const CHECKBOX_RE = /^\[[ xX]\](?=\s|$)/;
@@ -445,7 +449,7 @@ class MarkdownScanner {
 			return;
 		}
 
-		this.keep(tag[0].length, "");
+		this.keep(tag[0].length, BREAKING_TAG_RE.test(tag[1]) ? " " : "");
 	}
 
 	/** Finds the end of a Hugo shortcode. Its parameters can contain the closing delimiter in quotes. */
