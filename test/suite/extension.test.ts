@@ -237,8 +237,11 @@ suite("Extension", () => {
 		});
 
 		const limitCases: [name: string, frontmatter: string, color: string | undefined][] = [
+			["an underscore in a TOML number", "+++\nmin-word-count = 1_000\n+++", "#f44747"],
+			["a comma in a number", "---\nmin-word-count: 1,000\n---", "#f44747"],
 			["a quoted number with a comment", "---\nmin-word-count: \"500\" # words\n---", "#f44747"],
 			["a quoted key", "---\n\"min-word-count\": 500\n---", "#f44747"],
+			["no limit in a value that is not a number", "---\nmin-word-count: 5 or more\n---", undefined],
 		];
 
 		for (const [name, frontmatter, color] of limitCases) {

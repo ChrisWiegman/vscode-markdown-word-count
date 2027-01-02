@@ -33,10 +33,10 @@ function validHexColor(value: string, fallback: string): string {
 // Returns undefined when the field is missing or is not a valid limit, so the
 // configured setting applies. An explicit 0 disables the limit for the document.
 function getFrontmatterWordCountLimit(parsed: ParsedMarkdown, key: string): number | undefined {
-	const field = parsed.frontmatterFields.find((item) => item.key === key);
-	const limit = Number.parseInt(field?.value ?? "", 10);
+	const value = parsed.frontmatterFields.find((item) => item.key === key)?.value ?? "";
 
-	return limit >= 0 ? limit : undefined;
+	// Large numbers can be grouped, as in 1_000 or 1,000
+	return /^\+?(?:\d+(?:_\d+)*|\d{1,3}(?:,\d{3})+)$/.test(value) ? Number(value.replace(/[_,]/g, "")) : undefined;
 }
 
 function getWordCountLimits(parsed: ParsedMarkdown, config: vscode.WorkspaceConfiguration): WordCountLimits {

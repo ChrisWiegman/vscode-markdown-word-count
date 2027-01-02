@@ -72,7 +72,7 @@ max-word-count: 1000
 ---
 ```
 
-Frontmatter limits take priority over the workspace settings for that file, and a limit of `0` turns the configured limit off for that file. This is useful when different documents in the same workspace have different length targets.
+Frontmatter limits take priority over the workspace settings for that file, and a limit of `0` turns the configured limit off for that file. Large numbers can be grouped, as in `1_000` or `1,000`. A value that is not a whole number is ignored. This is useful when different documents in the same workspace have different length targets.
 
 ### Hover Tooltip with Details
 
