@@ -1,0 +1,571 @@
+// Stands in for punctuation that must not be read as Markdown syntax, such as
+// after a backslash. It is a private use character, so it is never a word.
+const LITERAL = "\uE000";
+
+const FENCE_RE = /^(`{3,}(?!.*`)|~{3,})/;
+const LIST_MARKER_RE = /^(?:[-*+]|\d{1,9}[.)])(?=[ \t]|$)/;
+const THEMATIC_BREAK_RE = /^([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+const SETEXT_UNDERLINE_RE = /^(?:-+|=+)[ \t]*$/;
+const HEADING_RE = /^#{1,6}(?=[ \t]|$)/;
+
+const SHORTCODE = String.raw`\{\{[<%](?:(?![>%]\}\})[\s\S])*[>%]\}\}`;
+const QUOTED_ATTRIBUTE = String.raw`"(?:[^"{]|\{(?!\{[<%])|${SHORTCODE})*"|'(?:[^'{]|\{(?!\{[<%])|${SHORTCODE})*'`;
+const OPEN_TAG_RE = new RegExp(String.raw`<([A-Za-z][A-Za-z0-9-]*)(?:\s+[A-Za-z_:@][\w.:@-]*(?:\s*=\s*(?:${QUOTED_ATTRIBUTE}|[^\s"'=<>${"`"}]+))?)*\s*\/?>`, "y");
+const CLOSING_TAG_RE = /<\/([A-Za-z][A-Za-z0-9-]*)\s*>/y;
+const AUTOLINK_RE = /<(?:[A-Za-z][A-Za-z0-9+.-]+:[^\s<>]*|[\w.+-]+@[\w.-]+)>/y;
+const DECLARATION_RE = /<![A-Za-z][^<>]*>/y;
+
+const FOOTNOTE_MARKER_RE = /\[\^[^[\]\s]+\]:?/y;
+const NESTED_MARKERS_RE = /^(?:(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)|>[ \t]*)+/;
+const CHECKBOX_RE = /^\[[ xX]\](?=\s|$)/;
+const LINK_LABEL_RE = /\[(?:[^[\]\\]|\\[\s\S])*\]/y;
+const LINK_TARGET_RE = /\((?:[^()]|\([^()]*\))*\)/y;
+const DEFINITION_RE = /\[(?!\^)((?:[^[\]\\\n]|\\.)+)\]:[ \t]*(?:\n[ \t>]*)?(?:<[^<>\n]*>|[^\s<]\S*)(?:(?:[ \t]+|[ \t]*\n[ \t>]*)(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|\((?:[^()\\\n]|\\.)*\)))?[ \t]*(?=\n|$)/y;
+const PLAIN_TEXT_RE = /[^\\`<{![\]\n]+/y;
+
+const MAX_LABEL_LENGTH = 999;
+
+function matchAt(re: RegExp, text: string, index: number): RegExpExecArray | null {
+	re.lastIndex = index;
+
+	return re.exec(text);
+}
+
+function normalizeLabel(label: string): string {
+	return label.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/** The column that text starts at, with tab stops every four columns. */
+function measureIndent(line: string): number {
+	let width = 0;
+
+	for (const char of line) {
+		if (char === " ") {
+			width++;
+		} else if (char === "\t") {
+			width += 4 - width % 4;
+		} else {
+			break;
+		}
+	}
+
+	return width;
+}
+
+interface Line {
+	end: number;
+	indent: number;
+	quoteDepth: number;
+	// Without quote markers and indentation
+	text: string;
+}
+
+interface Bracket {
+	// Where the bracket is in the kept text, and where its contents start
+	index: number;
+	start: number;
+	isImage: boolean;
+}
+
+/**
+ * Reads Markdown from start to end and leaves out everything that hides its
+ * contents: code, comments, HTML tags, shortcodes and link targets. Whichever
+ * starts first wins, so that a backtick in a comment does not start code and
+ * the other way around.
+ */
+class MarkdownScanner {
+	private readonly kept: string[] = [];
+	private readonly definitions = new Set<string>();
+	private brackets: Bracket[] = [];
+	private position = 0;
+
+	// The end of the paragraph, list item or heading being read. Inline
+	// syntax cannot continue past it.
+	private blockEnd = 0;
+
+	// What the lines so far mean for the next one
+	private listIndent = 0;
+	private isAfterBlankLine = true;
+
+	// What is known not to follow, so that it is not searched for again
+	private readonly missing = new Set<string>();
+	private readonly missingInBlock = new Set<number>();
+	private readonly unclosedFences = new Map<string, number>();
+
+	constructor(private readonly text: string) {
+		for (const match of text.matchAll(/^[ \t>]*\[((?:[^[\]\\\n]|\\.)+)\]:/gm)) {
+			this.definitions.add(normalizeLabel(match[1]));
+		}
+	}
+
+	scan(): string {
+		let isLineStart = true;
+
+		while (this.position < this.text.length) {
+			if (isLineStart) {
+				isLineStart = this.startLine();
+				continue;
+			}
+
+			isLineStart = this.text[this.position] === "\n";
+			this.scanInline();
+		}
+
+		return this.kept.join("");
+	}
+
+	private readLine(start: number): Line {
+		const newline = this.text.indexOf("\n", start);
+		const end = newline === -1 ? this.text.length : newline;
+		const source = this.text.slice(start, end);
+		const quote = source.match(/^(?:[ \t]*>)+/)?.[0] ?? "";
+		const rest = source.slice(quote.length);
+
+		return {
+			end,
+			indent: measureIndent(rest),
+			quoteDepth: quote.replace(/[ \t]/g, "").length,
+			text: rest.trimStart(),
+		};
+	}
+
+	private isListItem(line: Line): boolean {
+		return LIST_MARKER_RE.test(line.text) && !THEMATIC_BREAK_RE.test(line.text);
+	}
+
+	private findBlockEnd(): number {
+		const lineStart = this.text.lastIndexOf("\n", this.position - 1) + 1;
+		let line = this.readLine(lineStart);
+
+		if (HEADING_RE.test(line.text.replace(/^(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)+/, ""))) {
+			return line.end;
+		}
+
+		while (line.end < this.text.length) {
+			const next = this.readLine(line.end + 1);
+
+			if (
+				next.text === "" ||
+				next.quoteDepth > line.quoteDepth ||
+				HEADING_RE.test(next.text) ||
+				FENCE_RE.test(next.text) ||
+				THEMATIC_BREAK_RE.test(next.text) ||
+				SETEXT_UNDERLINE_RE.test(next.text) ||
+				this.isListItem(next)
+			) {
+				break;
+			}
+
+			line = next;
+		}
+
+		return line.end;
+	}
+
+	/** Reads what only occurs at the start of a line. Returns whether it took whole lines. */
+	private startLine(): boolean {
+		const { text } = this;
+		const start = this.position;
+		const line = this.readLine(start);
+
+		if (line.text === "") {
+			this.brackets = [];
+			this.isAfterBlankLine = true;
+			this.keepLines(line.end);
+
+			return true;
+		}
+
+		const isListItem = this.isListItem(line);
+		const markers = isListItem ? line.text.match(NESTED_MARKERS_RE)?.[0] ?? "" : "";
+		const content = line.text.slice(markers.length);
+		const fence = content.match(FENCE_RE)?.[1];
+
+		// Quote and list markers are not text
+		if (line.quoteDepth > 0 || isListItem) {
+			this.position = line.end - content.length;
+		}
+
+		if (line.quoteDepth === 0) {
+			this.trackList(line, isListItem);
+		}
+
+		if (fence) {
+			const end = this.findFenceEnd(line, fence);
+
+			this.isAfterBlankLine = false;
+			this.brackets = [];
+
+			if (end !== undefined) {
+				this.position = end;
+
+				return true;
+			}
+
+			// Without an end, count the text so that the count does not
+			// collapse while a code block is still being typed.
+			this.keepLines(line.end);
+
+			return true;
+		}
+
+		if (start >= this.blockEnd) {
+			this.blockEnd = 0;
+			this.missingInBlock.clear();
+			this.brackets = [];
+		}
+
+		const definition = matchAt(DEFINITION_RE, text, line.end - content.length);
+		const checkbox = isListItem ? content.match(CHECKBOX_RE)?.[0] : undefined;
+
+		if (definition) {
+			this.position = DEFINITION_RE.lastIndex;
+		} else if (checkbox) {
+			this.position += checkbox.length;
+		}
+
+		this.isAfterBlankLine = false;
+
+		return false;
+	}
+
+	private trackList(line: Line, isListItem: boolean): void {
+		if (isListItem) {
+			const marker = line.text.match(/^\S+[ \t]{0,4}/)?.[0] ?? "";
+
+			if (this.listIndent === 0 || line.indent < this.listIndent) {
+				this.listIndent = line.indent + marker.length;
+			}
+		} else if (/^(?:\[\^[^\]\s]+\]:|:[ \t])/.test(line.text)) {
+			// Footnotes and definitions also continue on indented lines
+			this.listIndent = 2;
+		} else if (line.indent < this.listIndent && this.isAfterBlankLine) {
+			this.listIndent = 0;
+		}
+	}
+
+	/** Returns where the text continues after a fenced code block, if it is closed. */
+	private findFenceEnd(opening: Line, fence: string): number | undefined {
+		const kind = fence[0];
+
+		if (fence.length >= (this.unclosedFences.get(kind) ?? Infinity)) {
+			return undefined;
+		}
+
+		let { end } = opening;
+
+		while (end < this.text.length) {
+			const line = this.readLine(end + 1);
+
+			const closing = line.text.match(/^(`{3,}|~{3,})[ \t]*$/)?.[1];
+
+			end = line.end;
+
+			if (closing?.[0] === fence[0] && closing.length >= fence.length) {
+				return Math.min(end + 1, this.text.length);
+			}
+		}
+
+		this.unclosedFences.set(kind, fence.length);
+
+		return undefined;
+	}
+
+	/** Keeps the text up to the end of a line as it is, including the line break. */
+	private keepLines(lineEnd: number): void {
+		const end = Math.min(lineEnd + 1, this.text.length);
+
+		this.kept.push(this.text.slice(this.position, end));
+		this.position = end;
+	}
+
+	private keep(length: number, replacement = this.text.slice(this.position, this.position + length)): void {
+		this.kept.push(replacement);
+		this.position += length;
+	}
+
+	private scanInline(): void {
+		const { text, position } = this;
+
+		switch (text[position]) {
+			case "\\":
+				if (/[!-/:-@[-`{-~]/.test(text[position + 1] ?? "")) {
+					this.keep(2, LITERAL);
+				} else {
+					this.keep(1);
+				}
+
+				break;
+			case "`":
+				this.scanCodeSpan();
+				break;
+			case "<":
+				this.scanAngleBracket();
+				break;
+			case "{":
+				this.keepUnless(this.findShortcodeEnd(position));
+				break;
+			case "!":
+				if (text[position + 1] === "[") {
+					this.openBracket(true);
+				} else {
+					this.keep(1);
+				}
+
+				break;
+			case "[": {
+				const footnote = matchAt(FOOTNOTE_MARKER_RE, text, position);
+
+				if (footnote) {
+					this.keep(footnote[0].length, "");
+				} else {
+					this.openBracket(false);
+				}
+
+				break;
+			}
+			case "]":
+				this.closeBracket();
+				break;
+			default:
+				this.keep(matchAt(PLAIN_TEXT_RE, text, position)?.[0].length ?? 1);
+		}
+	}
+
+	/** Leaves out the text up to an index, or keeps one character without an index. */
+	private keepUnless(end: number | undefined): void {
+		if (end === undefined) {
+			this.keep(1);
+		} else {
+			this.position = end;
+		}
+	}
+
+	private getBlockEnd(): number {
+		if (this.blockEnd <= this.position) {
+			this.blockEnd = this.findBlockEnd();
+		}
+
+		return this.blockEnd;
+	}
+
+	private scanCodeSpan(): void {
+		const { text, position } = this;
+		const blockEnd = this.getBlockEnd();
+		let end = position;
+
+		while (text[end] === "`") end++;
+
+		const length = end - position;
+
+		if (!this.missingInBlock.has(length)) {
+			let start = text.indexOf("`", end);
+
+			while (start !== -1 && start < blockEnd) {
+				end = start;
+
+				while (text[end] === "`") end++;
+
+				if (end - start === length) {
+					this.position = end;
+
+					return;
+				}
+
+				start = text.indexOf("`", end);
+			}
+
+			this.missingInBlock.add(length);
+		}
+
+		this.keep(length);
+	}
+
+	/** Finds where a closing delimiter ends, remembering when there are none left. */
+	private findAfter(delimiter: string, start: number): number | undefined {
+		if (this.missing.has(delimiter)) {
+			return undefined;
+		}
+
+		const index = this.text.indexOf(delimiter, start);
+
+		if (index === -1) {
+			this.missing.add(delimiter);
+
+			return undefined;
+		}
+
+		return index + delimiter.length;
+	}
+
+	private scanAngleBracket(): void {
+		const { text, position } = this;
+
+		if (text.startsWith("<!--", position)) {
+			this.keepUnless(this.findAfter("-->", position + 4));
+
+			return;
+		}
+
+		if (text.startsWith("<?", position)) {
+			this.keepUnless(this.findAfter("?>", position + 2));
+
+			return;
+		}
+
+		const other = matchAt(AUTOLINK_RE, text, position) ?? matchAt(DECLARATION_RE, text, position);
+
+		if (other) {
+			this.keep(other[0].length, "");
+
+			return;
+		}
+
+		// A tag cannot continue past the block it is in
+		const block = text.slice(position, this.getBlockEnd());
+		const tag = matchAt(OPEN_TAG_RE, block, 0) ?? matchAt(CLOSING_TAG_RE, block, 0);
+
+		if (!tag) {
+			this.keep(1);
+
+			return;
+		}
+
+		this.keep(tag[0].length, "");
+	}
+
+	/** Finds the end of a Hugo shortcode. Its parameters can contain the closing delimiter in quotes. */
+	private findShortcodeEnd(start: number): number | undefined {
+		const { text } = this;
+		const type = text[start + 2];
+
+		if (text[start + 1] !== "{" || (type !== "<" && type !== "%")) {
+			return undefined;
+		}
+
+		const delimiter = type === "<" ? ">}}" : "%}}";
+		const firstEnd = this.findAfter(delimiter, start + 3);
+
+		if (firstEnd === undefined) {
+			return undefined;
+		}
+
+		const partRe = /"(?:[^"\\\n]|\\.)*"|`[^`]*`|[>%]\}\}/g;
+
+		partRe.lastIndex = start + 3;
+
+		for (let part = partRe.exec(text); part; part = partRe.exec(text)) {
+			if (part[0] === delimiter) {
+				return partRe.lastIndex;
+			}
+		}
+
+		return firstEnd;
+	}
+
+	private openBracket(isImage: boolean): void {
+		const length = isImage ? 2 : 1;
+
+		this.brackets.push({ index: this.kept.length, start: this.position + length, isImage });
+		this.keep(length);
+	}
+
+	private closeBracket(): void {
+		const { text, position } = this;
+		const bracket = this.brackets.pop();
+
+		if (!bracket) {
+			this.keep(1);
+
+			return;
+		}
+
+		let end = this.findLinkTargetEnd(position + 1);
+
+		if (end === undefined && position - bracket.start <= MAX_LABEL_LENGTH) {
+			// Without a target, the text itself can refer to a definition
+			end = this.definitions.has(normalizeLabel(text.slice(bracket.start, position))) ? position + 1 : undefined;
+		}
+
+		if (end === undefined) {
+			this.keep(1);
+
+			return;
+		}
+
+		if (bracket.isImage) {
+			this.kept.length = bracket.index;
+		} else {
+			this.kept[bracket.index] = "";
+		}
+
+		this.position = end;
+	}
+
+	/** Finds the end of the "(url "title")" or "[label]" behind the text of a link or image. */
+	private findLinkTargetEnd(start: number): number | undefined {
+		const { text } = this;
+
+		if (text[start] === "[") {
+			return matchAt(LINK_LABEL_RE, text, start) ? LINK_LABEL_RE.lastIndex : undefined;
+		}
+
+		if (text[start] !== "(") {
+			return undefined;
+		}
+
+		const target = matchAt(LINK_TARGET_RE, text.slice(start, this.getBlockEnd()), 0);
+
+		return target ? start + target[0].length : undefined;
+	}
+}
+
+const TABLE_DELIMITER_RE = /^[ \t>]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+
+function stripTableSyntax(text: string): string {
+	const lines = text.split("\n");
+	const stripPipes = (line: string) => line.replace(/\|/g, " ");
+
+	for (let i = 1; i < lines.length; i++) {
+		if (!lines[i].includes("|") || !lines[i - 1].includes("|") || !TABLE_DELIMITER_RE.test(lines[i])) {
+			continue;
+		}
+
+		lines[i - 1] = stripPipes(lines[i - 1]);
+		lines[i] = "";
+
+		while (i + 1 < lines.length && lines[i + 1].includes("|")) {
+			i++;
+			lines[i] = stripPipes(lines[i]);
+		}
+	}
+
+	return lines.join("\n");
+}
+
+function stripHeading(line: string): string {
+	const marker = line.match(/^[ \t]*#{1,6}(?=[ \t]|$)/)?.[0];
+
+	if (marker === undefined) {
+		return line;
+	}
+
+	return line.slice(marker.length).trimEnd()
+		.replace(/(?<=[ \t])#+$/, "").trim();
+}
+
+/** Strips Markdown syntax so that only the prose is left to count. */
+export function stripMarkdown(text: string): string {
+	const scanned = new MarkdownScanner(text.replace(/\r\n?/g, "\n")).scan();
+
+	return stripTableSyntax(scanned)
+		// thematic breaks and setext heading underlines
+		.replace(/^[ \t>]*([-*_=])(?:[ \t]*\1)*[ \t]*$/gm, "")
+		// headings
+		.split("\n").map(stripHeading).join("\n")
+		// bold, italic and strikethrough
+		.replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, "$2")
+		.replace(/\*(?=\S)(.+?)(?<=\S)\*/g, "$1")
+		.replace(/(?<![\p{L}\p{N}])_(?=\S)(.+?)(?<=\S)_(?![\p{L}\p{N}])/gu, "$1")
+		.replace(/~~(.*?)~~/g, "$1");
+}

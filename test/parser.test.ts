@@ -412,6 +412,76 @@ describe("TOML frontmatter", () => {
 	});
 });
 
+describe("syntax inside other syntax", () => {
+	const cases: [name: string, markdown: string, words: number][] = [
+		["ignores a backtick in a comment", "Text <!-- it`s a note --> then three more words and `code` end.", 7],
+		["ignores a fence in a comment", "<!--\n```\n-->\n\nreal words here\n\n```js\ncode\n```\n\nend", 4],
+		["ignores a comment and tags in code", "Use `<!--` or `<div>` and `-->` tags", 4],
+		["ignores a backtick in a shortcode", "{{< x \"`\" >}} one two `c` three", 3],
+		["ignores a closing delimiter in a quoted shortcode parameter", "{{< fig caption=\"x >}} y\" >}} b", 1],
+		["ignores a backtick in a URL", "[a](http://x/`b) one and `c d", 5],
+		["reads a shortcode in an attribute", "<a href=\"{{< ref \"x y\" >}}\">text</a> b", 2],
+		["ends code at a list item", "- use the ` key\n- press it twice\n- then ` again", 8],
+		["ends code at a heading", "# The ` key\nsome words here\n# Another ` one", 7],
+		["ends code at an empty quote line", "> a ` b\n>\n> c ` d", 4],
+	];
+
+	for (const [name, markdown, words] of cases) {
+		it(name, () => {
+			assert.strictEqual(parseMarkdown(markdown).contentWords, words);
+		});
+	}
+});
+
+describe("HTML", () => {
+	const cases: [name: string, markdown: string, words: number][] = [
+		["keeps words with inline tags whole", "f<b>o</b>o", 1],
+		["ends an unclosed tag at a blank line", "Hello <a href=\"x\n\nmore text\n\n> quoted here", 7],
+		["keeps text between unrelated angle brackets in different paragraphs", "if x <y then stop\n\nA long paragraph here\n\n> quoted text", 11],
+		["allows angle brackets in attributes", "<img alt=\"a -> b c\" src=\"x\"> d <i title=\"x < y\">e</i>", 2],
+	];
+
+	for (const [name, markdown, words] of cases) {
+		it(name, () => {
+			assert.strictEqual(parseMarkdown(markdown).contentWords, words);
+		});
+	}
+});
+
+describe("escapes, links and images", () => {
+	const cases: [name: string, markdown: string, words: number][] = [
+		["keeps escaped tags", "Use \\<div\\> here", 3],
+		["keeps an escaped image as a link", "wow \\![a b](http://x) c", 4],
+		["reads code after an escaped backslash", "a \\\\`x y` b", 2],
+		["allows brackets in text", "[a [b] c](http://x \"my title words\") ![a [b [c]]](x.png) d", 4],
+		["leaves out definitions over several lines", "[r]:\n  <http://x y>\n  \"T h\"\n\na", 1],
+		["leaves out definitions in quotes and lists", "> [r]: /u\n\n- [s]: /u\n\na", 1],
+		["leaves out an image that refers to a definition", "![alt text] d\n\n[alt text]: /u.png", 1],
+		["keeps an image without a definition", "![alt text] d", 3],
+	];
+
+	for (const [name, markdown, words] of cases) {
+		it(name, () => {
+			assert.strictEqual(parseMarkdown(markdown).contentWords, words);
+		});
+	}
+});
+
+describe("blocks", () => {
+	const cases: [name: string, markdown: string, words: number][] = [
+		["keeps indented text in a list", "- one\n\n    still prose here", 4],
+		["keeps indented text in a paragraph", "text\n    lazy words", 3],
+		["leaves out a nested checkbox", "- - [x] b", 1],
+		["leaves out numbers of list items", "1. a\n2. b\n\n> 1. c\n> 2. d", 4],
+	];
+
+	for (const [name, markdown, words] of cases) {
+		it(name, () => {
+			assert.strictEqual(parseMarkdown(markdown).contentWords, words);
+		});
+	}
+});
+
 describe("frontmatter values", () => {
 	const yaml: [source: string, value: string][] = [
 		["a: My post # a comment", "My post"],
