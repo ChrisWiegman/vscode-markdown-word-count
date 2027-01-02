@@ -156,6 +156,8 @@ const words = (await counter?.activate())?.countWords(document.getText());
 
 - Selection word counts are not available in custom editors such as the built-in Markdown Editor, because those editors do not expose their selection to other extensions.
 - Indented code inside a list is counted, because it looks the same as an indented paragraph. Fenced code blocks are not affected.
+- A code block, comment or shortcode is counted until you close it, so that the count does not collapse while you type.
+- Hugo heading attributes are counted when closing `#` markers follow them, as in `## Title {#my-id} ##`.
 
 ## Release Notes
 
