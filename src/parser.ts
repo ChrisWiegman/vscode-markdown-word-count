@@ -46,12 +46,14 @@ function getCountableContentText(contentText: string, frontmatterFields: Frontma
  * be an excerpt, such as a selection, that can start in the middle of a list.
  */
 export function parseMarkdown(text: string, enableFrontmatter = true): ParsedMarkdown {
+	// Files read by other extensions can still have their byte order mark
+	const source = text.replace(/^\uFEFF/, "");
 	const frontmatterMatch = enableFrontmatter
-		? text.match(/^(---|\+\+\+)[ \t]*\r?\n(?:([\s\S]*?)\r?\n)??\1[ \t]*(?:\r?\n([\s\S]*))?$/)
+		? source.match(/^(---|\+\+\+)[ \t]*\r?\n(?:([\s\S]*?)\r?\n)??\1[ \t]*(?:\r?\n([\s\S]*))?$/)
 		: null;
 	const parseFields = frontmatterMatch?.[1] === "+++" ? parseTomlFields : parseYamlFields;
 	const frontmatterFields = parseFields(frontmatterMatch?.[2] ?? "");
-	const contentText = frontmatterMatch ? frontmatterMatch[3] ?? "" : text;
+	const contentText = frontmatterMatch ? frontmatterMatch[3] ?? "" : source;
 	const stripped = stripMarkdown(getCountableContentText(contentText, frontmatterFields), !enableFrontmatter);
 
 	return {

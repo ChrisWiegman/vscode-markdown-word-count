@@ -502,6 +502,12 @@ describe("excerpts", () => {
 	});
 });
 
+describe("byte order mark", () => {
+	it("still finds frontmatter", () => {
+		assert.strictEqual(parseMarkdown("\uFEFF---\ntitle: a b\n---\nfoo").contentWords, 1);
+	});
+});
+
 describe("frontmatter values", () => {
 	const yaml: [source: string, value: string][] = [
 		["a: My post # a comment", "My post"],
